@@ -1,0 +1,175 @@
+(() => {
+  "use strict";
+
+  const TOP_ORIGINS = new Set(["https://www.youtube.com", "https://m.youtube.com"]);
+  if (window.top !== window) return;
+  if (!TOP_ORIGINS.has(location.origin)) return;
+
+  const cosmeticSelectors = [
+    "ytd-promoted-sparkles-web-renderer",
+    "ytd-promoted-video-renderer",
+    "ytd-in-feed-ad-layout-renderer",
+    "ytd-display-ad-renderer",
+    "ytd-ad-slot-renderer",
+    "ytd-banner-promo-renderer",
+    "ytd-action-companion-ad-renderer",
+    "ytd-companion-ad-renderer",
+    "ytm-promoted-video-renderer",
+    "ytm-in-feed-ad-layout-renderer"
+  ];
+  const skipSelectors = [
+    ".ytp-ad-skip-button",
+    ".ytp-ad-skip-button-modern",
+    ".ytp-skip-ad-button"
+  ];
+  const adStateSelectors = [
+    ".ad-showing",
+    ".ad-interrupting",
+    ".ytp-ad-player-overlay",
+    "ytd-player .ytp-ad-module"
+  ];
+
+  let settings = null;
+  let observer = null;
+  let debounceTimer = null;
+  let navTimer = null;
+  const clickedControls = new WeakSet();
+  let lastLocation = location.href;
+
+  function isVisible(element) {
+    if (!(element instanceof HTMLElement)) return false;
+    const style = getComputedStyle(element);
+    const rect = element.getBoundingClientRect();
+    return style.visibility !== "hidden" &&
+      style.display !== "none" &&
+      rect.width > 0 &&
+      rect.height > 0 &&
+      !element.disabled;
+  }
+
+  function sendMessage(message) {
+    try {
+      chrome.runtime.sendMessage(message);
+    } catch {
+      // The page is protected even when the service worker is restarting.
+    }
+  }
+
+  function hideCosmetics() {
+    if (!settings?.protectionEnabled || !settings?.sponsoredFilteringEnabled) return;
+    let additions = 0;
+    for (const selector of cosmeticSelectors) {
+      if (selector.startsWith("ytm-") && !settings.shortsProtectionEnabled) continue;
+      document.querySelectorAll(selector).forEach((element) => {
+        if (element.dataset.ytAdShieldHidden === "true") return;
+        element.dataset.ytAdShieldHidden = "true";
+        element.setAttribute("aria-hidden", "true");
+        additions += 1;
+      });
+    }
+    if (additions > 0) sendMessage({ type: "recordHidden", surface: "content" });
+  }
+
+  function restoreCosmetics() {
+    document.querySelectorAll('[data-yt-adshield-hidden="true"]').forEach((element) => {
+      delete element.dataset.ytAdShieldHidden;
+      element.removeAttribute("aria-hidden");
+    });
+  }
+
+  function belongsToAdInterface(control) {
+    if (!control) return false;
+    return Boolean(
+      control.closest(".ytp-ad-player-overlay") ||
+      control.closest(".ytp-ad-module") ||
+      control.closest(".video-ads") ||
+      control.classList.contains("ytp-ad-skip-button") ||
+      control.classList.contains("ytp-ad-skip-button-modern") ||
+      control.classList.contains("ytp-skip-ad-button")
+    );
+  }
+
+  function skipAvailableAds() {
+    if (!settings?.protectionEnabled || !settings?.videoSkippingEnabled) return;
+    const adStateActive = adStateSelectors.some((selector) => document.querySelector(selector));
+    if (!adStateActive) return;
+    for (const selector of skipSelectors) {
+      for (const control of document.querySelectorAll(selector)) {
+        if (clickedControls.has(control) || !isVisible(control) || !belongsToAdInterface(control)) continue;
+        clickedControls.add(control);
+        control.click();
+        sendMessage({ type: "recordSkip", surface: "content" });
+        return;
+      }
+    }
+  }
+
+  function processMutations() {
+    hideCosmetics();
+    skipAvailableAds();
+  }
+
+  function scheduleProcessing() {
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(processMutations, 180);
+  }
+
+  function startObserver() {
+    if (observer) return;
+    observer = new MutationObserver(scheduleProcessing);
+    observer.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["style", "class", "hidden", "disabled"]
+    });
+  }
+
+  function stopObserver() {
+    if (observer) observer.disconnect();
+    observer = null;
+  }
+
+  function applyState(nextSettings) {
+    const previous = settings;
+    settings = nextSettings;
+    if (!settings.protectionEnabled || settings.recoveryMode) {
+      stopObserver();
+      restoreCosmetics();
+      return;
+    }
+    startObserver();
+    if (!settings.sponsoredFilteringEnabled) restoreCosmetics();
+    processMutations();
+  }
+
+  function loadState() {
+    try {
+      chrome.runtime.sendMessage({ type: "getState", surface: "content" }, (response) => {
+        if (chrome.runtime.lastError || !response?.ok) return;
+        applyState(response.result.settings);
+      });
+    } catch {
+      // Fail closed: no cosmetic or skip changes if state cannot be verified.
+      settings = null;
+      stopObserver();
+    }
+  }
+
+  chrome.runtime.onMessage.addListener((message) => {
+    if (message?.type === "settingsChanged") applyState(message.settings);
+  });
+
+  addEventListener("pageshow", loadState);
+  addEventListener("yt-navigate-finish", () => {
+    clearTimeout(navTimer);
+    navTimer = setTimeout(() => {
+      if (location.href !== lastLocation) {
+        lastLocation = location.href;
+        loadState();
+      }
+    }, 120);
+  });
+
+  loadState();
+})();

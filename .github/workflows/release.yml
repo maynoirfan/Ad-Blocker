@@ -1,0 +1,29 @@
+name: Package Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+jobs:
+  package:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm install
+      - run: npm run lint
+      - run: npm test
+      - run: npm run validate
+      - run: npm run audit:permissions
+      - run: npm run package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YT-AdShield-v1.0.0
+          path: dist/YT-AdShield-v1.0.0.zip

@@ -1,0 +1,28 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+
+const root = process.cwd();
+const ignore = new Set(["node_modules", ".git", "dist", "scripts"]);
+const jsFiles = [];
+
+async function walk(directory) {
+  for (const entry of await fs.readdir(directory, { withFileTypes: true })) {
+    if (ignore.has(entry.name)) continue;
+    const full = path.join(directory, entry.name);
+    if (entry.isDirectory()) await walk(full);
+    else if (entry.name.endsWith(".js") || entry.name.endsWith(".mjs")) jsFiles.push(full);
+  }
+}
+await walk(root);
+const errors = [];
+for (const file of jsFiles) {
+  const source = await fs.readFile(file, "utf8");
+  if (source.includes("eval(") || source.includes("new Function(")) errors.push(`${file}: dynamic executable code is prohibited`);
+  if (source.includes("declarativeNetRequestWithHostAccess") && file.includes("scripts")) continue;
+  if (source.includes("chrome://") || source.includes("browser://")) errors.push(`${file}: browser internal URL found`);
+}
+if (errors.length) {
+  console.error(errors.join("\n"));
+  process.exit(1);
+}
+console.log(`Lint passed: ${jsFiles.length} JavaScript files.`);

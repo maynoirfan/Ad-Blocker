@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>YT AdShield Settings</title>
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <main>
+    <aside>
+      <div class="brand"><div class="logo">YT</div><div><strong>YT AdShield</strong><small>Privacy-first filtering</small></div></div>
+      <nav>
+        <button class="active" data-target="filters">Filters</button>
+        <button data-target="sources">Filter sources</button>
+        <button data-target="advanced">Advanced</button>
+        <button data-target="diagnostics">Diagnostics</button>
+        <button data-target="privacy">Privacy</button>
+      </nav>
+    </aside>
+    <section class="content">
+      <div id="filters" class="panel">
+        <h1>Protection settings</h1>
+        <div class="card">
+          <label class="row"><span><strong>Main protection</strong><small>Enable all YouTube-only filtering features</small></span><input id="protectionEnabled" type="checkbox"></label>
+          <label class="row"><span><strong>Network filtering</strong><small>Declarative advertisement request blocking</small></span><input id="networkFilteringEnabled" type="checkbox"></label>
+          <label class="row"><span><strong>Video ad skipping</strong><small>Activate verified available Skip Ad controls</small></span><input id="videoSkippingEnabled" type="checkbox"></label>
+          <label class="row"><span><strong>Sponsored content</strong><small>Hide reviewed YouTube promotional placements</small></span><input id="sponsoredFilteringEnabled" type="checkbox"></label>
+          <label class="row"><span><strong>Shorts protection</strong><small>Apply reviewed Shorts advertisement indicators</small></span><input id="shortsProtectionEnabled" type="checkbox"></label>
+          <label class="row"><span><strong>Automatic updates</strong><small>Check fixed sources every four hours</small></span><input id="automaticUpdatesEnabled" type="checkbox"></label>
+        </div>
+      </div>
+
+      <div id="sources" class="panel" hidden>
+        <h1>Filter sources</h1>
+        <div class="card">
+          <div class="source-row"><div><strong>HaGeZi Light</strong><small id="sourceStatus">Bundled source</small></div><span class="badge">GPL-3.0</span></div>
+          <p id="sourceDetail"></p>
+          <button id="checkUpdates" class="primary">Check for Updates</button>
+        </div>
+        <h2>Manual filter import</h2>
+        <div class="card">
+          <label>Format<select id="importFormat"><option value="hagezi-domains">HaGeZi domain list</option><option value="easylist-text">EasyList domain filter</option></select></label>
+          <input id="filterFile" type="file" accept=".txt,.list,.hosts">
+          <button id="importFilter" class="secondary">Import and Validate</button>
+        </div>
+      </div>
+
+      <div id="advanced" class="panel" hidden>
+        <h1>Advanced</h1>
+        <div class="card">
+          <label>Custom advertising domains<textarea id="customDomains" rows="5" placeholder="example.com&#10;ads.example.org"></textarea></label>
+          <label>Protected domain exclusions<textarea id="domainExclusions" rows="3" placeholder="example.com"></textarea></label>
+          <button id="saveDomains" class="primary">Save domain rules</button>
+        </div>
+        <h2>Recovery and rollback</h2>
+        <div class="card actions-row">
+          <button id="recoveryMode" class="secondary">Temporarily disable filtering</button>
+          <button id="restoreRules" class="secondary">Restore last-known-good rules</button>
+          <button id="resetSettings" class="danger">Reset to defaults</button>
+        </div>
+        <h2>Settings transfer</h2>
+        <div class="card actions-row">
+          <button id="exportSettings" class="secondary">Export settings</button>
+          <input id="settingsFile" type="file" accept=".json">
+          <button id="importSettings" class="secondary">Import settings</button>
+        </div>
+      </div>
+
+      <div id="diagnostics" class="panel" hidden>
+        <h1>Local diagnostics</h1>
+        <div class="card diagnostics">
+          <div><span>Active dynamic rules</span><strong id="activeRuleCount">0</strong></div>
+          <div><span>Last attempt</span><strong id="lastAttempt">Never</strong></div>
+          <div><span>Last successful update</span><strong id="lastSuccess">Never</strong></div>
+          <div><span>Update source</span><strong id="updateSource">Bundled</strong></div>
+          <div><span>Last update error</span><strong id="updateError">None</strong></div>
+          <div><span>Skipped ads</span><strong id="skippedAds">0</strong></div>
+          <div><span>Hidden ads</span><strong id="hiddenAds">0</strong></div>
+        </div>
+      </div>
+
+      <div id="privacy" class="panel" hidden>
+        <h1>Privacy policy</h1>
+        <div class="card policy">
+          <p>YT AdShield operates only on <strong>www.youtube.com</strong> and <strong>m.youtube.com</strong>.</p>
+          <p>It does not access unrelated websites or embedded YouTube players. It stores settings and aggregate counters locally and sends no analytics or browsing activity.</p>
+          <p>The extension does not collect account, credential, search, video title, history, or cookie data. Filter updates request fixed HTTPS sources anonymously.</p>
+          <p><a href="../../PRIVACY.md" target="_blank" rel="noopener">Read the complete privacy policy</a></p>
+        </div>
+      </div>
+    </section>
+  </main>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="settings.js"></script>
+</body>
+</html>

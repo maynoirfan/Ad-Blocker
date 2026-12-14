@@ -1,0 +1,46 @@
+[
+  {
+    "id": 100001,
+    "priority": 1,
+    "action": { "type": "block" },
+    "condition": {
+      "urlFilter": "||doubleclick.net/",
+      "resourceTypes": ["sub_frame", "script", "image", "xmlhttprequest"],
+      "topDomains": ["youtube.com"],
+      "initiatorDomains": ["www.youtube.com", "m.youtube.com", "youtube.com"]
+    }
+  },
+  {
+    "id": 100002,
+    "priority": 1,
+    "action": { "type": "block" },
+    "condition": {
+      "urlFilter": "||googlesyndication.com/",
+      "resourceTypes": ["sub_frame", "script", "image", "xmlhttprequest"],
+      "topDomains": ["youtube.com"],
+      "initiatorDomains": ["www.youtube.com", "m.youtube.com", "youtube.com"]
+    }
+  },
+  {
+    "id": 100003,
+    "priority": 1,
+    "action": { "type": "block" },
+    "condition": {
+      "urlFilter": "||googleadservices.com/",
+      "resourceTypes": ["sub_frame", "script", "image", "xmlhttprequest"],
+      "topDomains": ["youtube.com"],
+      "initiatorDomains": ["www.youtube.com", "m.youtube.com", "youtube.com"]
+    }
+  },
+  {
+    "id": 100004,
+    "priority": 1,
+    "action": { "type": "allow" },
+    "condition": {
+      "urlFilter": "||googlevideo.com/",
+      "resourceTypes": ["media", "xmlhttprequest"],
+      "topDomains": ["youtube.com"],
+      "initiatorDomains": ["www.youtube.com", "m.youtube.com", "youtube.com"]
+    }
+  }
+]

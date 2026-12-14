@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>YT AdShield</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <div class="brand-mark" aria-hidden="true">YT</div>
+      <div>
+        <h1>YT AdShield</h1>
+        <p id="statusText" class="status"><span></span> Protection active</p>
+      </div>
+      <label class="switch main-switch" title="Main protection">
+        <input id="protectionEnabled" type="checkbox" role="switch">
+        <span class="track"></span>
+      </label>
+    </header>
+
+    <section class="stats" aria-label="Local statistics">
+      <div><strong id="skippedAds">0</strong><span>Ads skipped</span></div>
+      <div><strong id="hiddenAds">0</strong><span>Ads hidden</span></div>
+    </section>
+
+    <section class="controls" aria-label="Protection controls">
+      <label class="control"><span>Network filtering</span><input id="networkFilteringEnabled" type="checkbox" role="switch"><i></i></label>
+      <label class="control"><span>Video ad skipping</span><input id="videoSkippingEnabled" type="checkbox" role="switch"><i></i></label>
+      <label class="control"><span>Sponsored content</span><input id="sponsoredFilteringEnabled" type="checkbox" role="switch"><i></i></label>
+      <label class="control"><span>Shorts protection</span><input id="shortsProtectionEnabled" type="checkbox" role="switch"><i></i></label>
+      <label class="control"><span>Automatic updates</span><input id="automaticUpdatesEnabled" type="checkbox" role="switch"><i></i></label>
+    </section>
+
+    <section class="filter-status">
+      <div><span>Active dynamic rules</span><strong id="activeRuleCount">0</strong></div>
+      <div><span>Last successful update</span><strong id="lastUpdate">Never</strong></div>
+      <p id="updateStatus" aria-live="polite">Ready</p>
+    </section>
+
+    <div class="actions">
+      <button id="checkUpdates" class="primary" type="button">Check for Updates</button>
+      <button id="openSettings" class="icon-button" type="button" title="Open settings" aria-label="Open settings">&#9881;</button>
+    </div>
+    <footer>
+      <button id="resetStats" type="button">Reset statistics</button>
+      <span>YouTube only</span>
+      <span id="version"></span>
+    </footer>
+  </main>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

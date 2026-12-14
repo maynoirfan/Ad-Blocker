@@ -1,0 +1,29 @@
+export const YOUTUBE_TOP_DOMAINS = ["youtube.com"];
+export const YOUTUBE_INITIATORS = ["www.youtube.com", "m.youtube.com", "youtube.com"];
+export const YOUTUBE_ORIGINS = ["https://www.youtube.com", "https://m.youtube.com"];
+
+export const PROTECTED_DOMAINS = [
+  "youtube.com",
+  "googlevideo.com",
+  "ytimg.com",
+  "youtubei.googleapis.com",
+  "accounts.google.com",
+  "gstatic.com",
+  "googleapis.com"
+];
+
+export const DEFAULT_SETTINGS = Object.freeze({
+  protectionEnabled: true,
+  networkFilteringEnabled: true,
+  videoSkippingEnabled: true,
+  sponsoredFilteringEnabled: true,
+  shortsProtectionEnabled: true,
+  automaticUpdatesEnabled: true,
+  customDomains: [],
+  domainExclusions: [],
+  recoveryMode: false,
+  theme: "dark"
+});
+
+export const DYNAMIC_RULE_START_ID = 200000;
+export const DYNAMIC_RULE_MAX_ID = 499999;

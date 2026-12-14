@@ -1,0 +1,54 @@
+{
+  "manifest_version": 3,
+  "name": "YT AdShield",
+  "description": "A privacy-first YouTube advertisement filter.",
+  "version": "1.0.0",
+  "minimum_chrome_version": "145",
+  "permissions": [
+    "storage",
+    "alarms",
+    "declarativeNetRequest"
+  ],
+  "background": {
+    "service_worker": "src/background/service-worker.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "YT AdShield",
+    "default_popup": "src/popup/popup.html"
+  },
+  "options_page": "src/settings/settings.html",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://m.youtube.com/*"
+      ],
+      "exclude_globs": [
+        "*://www.youtube.com/embed/*",
+        "*://m.youtube.com/embed/*"
+      ],
+      "js": [
+        "src/content/content-script.js"
+      ],
+      "css": [
+        "src/content/cosmetic.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "yt_adshield_static",
+        "enabled": true,
+        "path": "rules/static-rules.json"
+      }
+    ]
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  }
+}
