@@ -1,0 +1,94 @@
+{
+  "installation": {
+    "name": "YT AdShield",
+    "manifestVersion": 3,
+    "version": "1.0.0",
+    "permissions": [
+      "storage",
+      "alarms",
+      "declarativeNetRequest"
+    ],
+    "hostPermissions": []
+  },
+  "initialization": {
+    "settingsInitialized": true,
+    "statisticsInitialized": true,
+    "enabledRulesets": [
+      "yt_adshield_static"
+    ],
+    "dynamicRuleCount": 0,
+    "availableStaticRuleCount": 329996
+  },
+  "networkMatching": {
+    "supported": true,
+    "youtubeRequest": {
+      "matchedRules": [
+        {
+          "ruleId": 100001,
+          "rulesetId": "yt_adshield_static"
+        }
+      ]
+    },
+    "mobileYoutubeRequest": {
+      "matchedRules": [
+        {
+          "ruleId": 100001,
+          "rulesetId": "yt_adshield_static"
+        }
+      ]
+    },
+    "unrelatedRequest": {
+      "matchedRules": []
+    },
+    "embeddedRequest": {
+      "matchedRules": []
+    },
+    "mainFrameRequest": {
+      "matchedRules": []
+    },
+    "playbackRequest": {
+      "matchedRules": [
+        {
+          "ruleId": 100004,
+          "rulesetId": "yt_adshield_static"
+        }
+      ]
+    }
+  },
+  "popupAccessible": "YT AdShield",
+  "update": {
+    "ok": true,
+    "result": {
+      "ok": true,
+      "unchanged": true
+    }
+  },
+  "postUpdate": {
+    "dynamicRuleCount": 5000,
+    "lastSuccessfulUpdate": 1797276583297,
+    "lastUpdateAttempt": 1797276583297,
+    "lastUpdateError": "",
+    "lastUpdateSource": "hagezi-light",
+    "lastKnownGoodRuleCount": 5000,
+    "sha256Present": true
+  },
+  "settingsAccessible": "YT AdShield Settings",
+  "unrelatedPage": "Synthetic Unrelated Page",
+  "youtubeLive": {
+    "topFrame": true,
+    "href": "https://www.youtube.com/watch?v=aZiBmzHQTIk&list=RDaZiBmzHQTIk&start_radio=1",
+    "title": "Hamari Adhuri Kahani - Jukebox | Full Songs | Arijit | Jeet Gannguli | Papon | Mithoon - YouTube",
+    "contentScriptLoaded": true,
+    "syntheticPromotionPresent": true,
+    "protectionState": "true",
+    "sponsoredState": "true",
+    "syntheticPromotionHidden": true,
+    "syntheticPromotionAriaHidden": true
+  },
+  "rollback": {
+    "emptyImportRejected": true,
+    "ruleCountBefore": 5000,
+    "ruleCountAfter": 5000,
+    "hashPreserved": true
+  }
+}

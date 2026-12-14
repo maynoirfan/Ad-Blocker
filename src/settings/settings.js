@@ -134,6 +134,8 @@ document.getElementById("importSettings").addEventListener("click", async () => 
     for (const id of settingIds) if (typeof imported[id] === "boolean") allowed[id] = imported[id];
     if (Array.isArray(imported.customDomains)) allowed.customDomains = imported.customDomains.filter((value) => typeof value === "string").slice(0, 500);
     if (Array.isArray(imported.domainExclusions)) allowed.domainExclusions = imported.domainExclusions.filter((value) => typeof value === "string").slice(0, 500);
+    if (typeof imported.recoveryMode === "boolean") allowed.recoveryMode = imported.recoveryMode;
+    if (typeof imported.theme === "string" && ["dark", "light"].includes(imported.theme)) allowed.theme = imported.theme;
     await savePatch(allowed);
   } catch {
     toast("Settings JSON is invalid");

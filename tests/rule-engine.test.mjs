@@ -5,6 +5,8 @@ import { domainToBlockRule, ruleIdForDomain, deduplicateRules, enforceRuleQuota,
 import { compileFilterText } from "../src/shared/filter-import.js";
 import { detectAdState, findVerifiedSkipControls } from "../src/shared/ad-detection.js";
 import { validateImportedSettings } from "../src/shared/settings.js";
+import { applyDomainExclusions } from "../src/background/filter-manager.js";
+import { CUSTOM_RULE_MAX_ID, CUSTOM_RULE_START_ID } from "../src/shared/constants.js";
 
 test("normalizes valid domains and rejects malformed domains", () => {
   assert.equal(normalizeDomain(" Ads.Example.COM "), "ads.example.com");
@@ -73,4 +75,17 @@ test("settings import validates types and booleans", () => {
   assert.equal(result.networkFilteringEnabled, true);
   assert.deepEqual(result.customDomains, ["ads.example.com"]);
   assert.equal(result.theme, "light");
+});
+
+test("custom rules use a separate ID range", () => {
+  const rule = domainToBlockRule("ads.example.com", ["youtube.com"], CUSTOM_RULE_START_ID, CUSTOM_RULE_MAX_ID);
+  assert.ok(rule.id >= CUSTOM_RULE_START_ID);
+  assert.ok(rule.id < 700000);
+});
+
+test("domain exclusions remove downloaded and custom matching domains", () => {
+  const downloaded = domainToBlockRule("ads.example.com", ["youtube.com"]);
+  const custom = domainToBlockRule("ads.example.org", ["youtube.com"], CUSTOM_RULE_START_ID, CUSTOM_RULE_MAX_ID);
+  assert.equal(applyDomainExclusions([downloaded, custom], ["example.com"]).length, 1);
+  assert.equal(applyDomainExclusions([downloaded, custom], ["example.org"]).length, 1);
 });

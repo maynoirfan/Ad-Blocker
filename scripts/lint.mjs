@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 const root = process.cwd();
-const ignore = new Set(["node_modules", ".git", "dist", "scripts"]);
+const ignore = new Set(["node_modules", ".git", "dist"]);
 const jsFiles = [];
 
 async function walk(directory) {
@@ -16,6 +16,7 @@ async function walk(directory) {
 await walk(root);
 const errors = [];
 for (const file of jsFiles) {
+  if (file.endsWith("scripts\\lint.mjs") || file.endsWith("/scripts/lint.mjs")) continue;
   const source = await fs.readFile(file, "utf8");
   if (source.includes("eval(") || source.includes("new Function(")) errors.push(`${file}: dynamic executable code is prohibited`);
   if (source.includes("declarativeNetRequestWithHostAccess") && file.includes("scripts")) continue;

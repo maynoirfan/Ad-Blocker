@@ -40,7 +40,13 @@ async function ensureAlarm() {
 
 async function runUpdate(sourceId) {
   if (updateLock) return { ok: false, error: "Update already in progress" };
+  const updateLease = await chrome.storage.local.get(["updateInProgressAt"]);
+  if (updateLease.updateInProgressAt &&
+      Date.now() - updateLease.updateInProgressAt < 15 * 60 * 1000) {
+    return { ok: false, error: "Update already in progress" };
+  }
   updateLock = true;
+  await chrome.storage.local.set({ updateInProgressAt: Date.now() });
   const source = UPDATE_SOURCES.find((item) => item.id === sourceId) || UPDATE_SOURCES[0];
   await chrome.storage.local.set({ lastUpdateAttempt: Date.now() });
   try {
@@ -50,12 +56,13 @@ async function runUpdate(sourceId) {
     if (stored.lastKnownGoodHash === hash) {
       await chrome.storage.local.set({
         lastSuccessfulUpdate: Date.now(),
+        lastUpdateAttempt: Date.now(),
         lastUpdateError: "",
         lastUpdateSource: source.id
       });
       return { ok: true, unchanged: true };
     }
-    await installValidatedRules(text, source.type);
+    await installValidatedRules(text, source.type, chrome.storage.local, source.name);
     await chrome.storage.local.set({ lastUpdateSource: source.id });
     return { ok: true, unchanged: false };
   } catch (error) {
@@ -65,6 +72,7 @@ async function runUpdate(sourceId) {
     return { ok: false, error: message };
   } finally {
     updateLock = false;
+    await chrome.storage.local.remove("updateInProgressAt");
   }
 }
 
@@ -108,12 +116,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           "lastSuccessfulUpdate",
           "lastUpdateAttempt",
           "lastUpdateError",
-          "lastUpdateSource"
+          "lastUpdateSource",
+          "activeDynamicRuleCount"
         ]);
         return {
           settings,
           stats: stored.ytAdShieldStats || { skippedAds: 0, hiddenAds: 0, resetAt: Date.now() },
-          activeRuleCount: Array.isArray(stored.lastKnownGoodRules) ? stored.lastKnownGoodRules.length : 0,
+          activeRuleCount: settings.protectionEnabled &&
+            settings.networkFilteringEnabled &&
+            !settings.recoveryMode
+            ? (Number.isInteger(stored.activeDynamicRuleCount) ? stored.activeDynamicRuleCount : 0)
+            : 0,
           lastSuccessfulUpdate: stored.lastSuccessfulUpdate || null,
           lastUpdateAttempt: stored.lastUpdateAttempt || null,
           lastUpdateError: stored.lastUpdateError || "",
@@ -161,9 +174,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return { ok: true };
       case "recordHidden":
         if (!isYouTubeMessageOrigin(sender)) throw new Error("Unauthorized origin");
+        const amount = Number.isInteger(message.count) ? message.count : 1;
+        if (amount < 1 || amount > 500) throw new Error("Invalid hidden count");
         const hiddenStored = await chrome.storage.local.get("ytAdShieldStats");
         const hiddenStats = hiddenStored.ytAdShieldStats || { skippedAds: 0, hiddenAds: 0, resetAt: Date.now() };
-        hiddenStats.hiddenAds += 1;
+        hiddenStats.hiddenAds += amount;
         await chrome.storage.local.set({ ytAdShieldStats: hiddenStats });
         return { ok: true };
       default:

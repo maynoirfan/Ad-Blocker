@@ -7,7 +7,7 @@
       "urlFilter": "||doubleclick.net/",
       "resourceTypes": ["sub_frame", "script", "image", "xmlhttprequest"],
       "topDomains": ["youtube.com"],
-      "initiatorDomains": ["www.youtube.com", "m.youtube.com", "youtube.com"]
+      "initiatorDomains": ["www.youtube.com", "m.youtube.com"]
     }
   },
   {
@@ -18,7 +18,7 @@
       "urlFilter": "||googlesyndication.com/",
       "resourceTypes": ["sub_frame", "script", "image", "xmlhttprequest"],
       "topDomains": ["youtube.com"],
-      "initiatorDomains": ["www.youtube.com", "m.youtube.com", "youtube.com"]
+      "initiatorDomains": ["www.youtube.com", "m.youtube.com"]
     }
   },
   {
@@ -29,7 +29,7 @@
       "urlFilter": "||googleadservices.com/",
       "resourceTypes": ["sub_frame", "script", "image", "xmlhttprequest"],
       "topDomains": ["youtube.com"],
-      "initiatorDomains": ["www.youtube.com", "m.youtube.com", "youtube.com"]
+      "initiatorDomains": ["www.youtube.com", "m.youtube.com"]
     }
   },
   {
@@ -40,7 +40,7 @@
       "urlFilter": "||googlevideo.com/",
       "resourceTypes": ["media", "xmlhttprequest"],
       "topDomains": ["youtube.com"],
-      "initiatorDomains": ["www.youtube.com", "m.youtube.com", "youtube.com"]
+      "initiatorDomains": ["www.youtube.com", "m.youtube.com"]
     }
   }
 ]

@@ -1,6 +1,10 @@
-import { PROTECTED_DOMAINS, YOUTUBE_INITIATORS, YOUTUBE_TOP_DOMAINS } from "../shared/constants.js";
+import {
+  CUSTOM_RULE_MAX_ID,
+  CUSTOM_RULE_START_ID,
+  PROTECTED_DOMAINS
+} from "../shared/constants.js";
 import { compileFilterText } from "../shared/filter-import.js";
-import { domainToBlockRule, deduplicateRules, enforceRuleQuota, validateRuleScope } from "../shared/rule-engine.js";
+import { domainToBlockRule, deduplicateRules, enforceRuleQuota, resolveRuleIdCollisions, validateRuleScope } from "../shared/rule-engine.js";
 import { normalizeDomain } from "../shared/domain.js";
 import { getSettings } from "../shared/settings.js";
 
@@ -8,7 +12,7 @@ export const UPDATE_SOURCES = Object.freeze([
   {
     id: "hagezi-light",
     name: "HaGeZi Light",
-    url: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/light.txt",
+    url: "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/light-onlydomains.txt",
     type: "hagezi-domains",
     license: "GPL-3.0"
   }
@@ -46,10 +50,35 @@ export function buildCustomRules(settings) {
   for (const rawDomain of settings.customDomains || []) {
     const domain = normalizeDomain(rawDomain);
     if (!domain) continue;
-    const rule = domainToBlockRule(domain, [...PROTECTED_DOMAINS, ...(settings.domainExclusions || [])]);
+    const rule = domainToBlockRule(
+      domain,
+      [...PROTECTED_DOMAINS, ...(settings.domainExclusions || [])],
+      CUSTOM_RULE_START_ID,
+      CUSTOM_RULE_MAX_ID
+    );
     if (rule) rules.push(rule);
   }
-  return deduplicateRules(rules);
+  return resolveRuleIdCollisions(deduplicateRules(rules), CUSTOM_RULE_START_ID, CUSTOM_RULE_MAX_ID);
+}
+
+export function applyDomainExclusions(rules, exclusions) {
+  const normalizedExclusions = new Set(
+    (exclusions || []).map((value) => normalizeDomain(value)).filter(Boolean)
+  );
+  return rules.filter((rule) => {
+    const urlFilter = rule.condition?.urlFilter || "";
+    const domains = rule.condition?.requestDomains || [];
+    const candidateDomain = domains.find(Boolean) ||
+      urlFilter.match(/\|\|([^/]+)\//)?.[1] ||
+      null;
+    if (!candidateDomain) return true;
+    const normalized = normalizeDomain(candidateDomain);
+    if (!normalized) return true;
+    for (const excluded of normalizedExclusions) {
+      if (normalized === excluded || normalized.endsWith(`.${excluded}`)) return false;
+    }
+    return true;
+  });
 }
 
 export async function applyFilterRules(settings) {
@@ -59,37 +88,67 @@ export async function applyFilterRules(settings) {
   if (settings.networkFilteringEnabled && settings.protectionEnabled && !settings.recoveryMode) {
     dynamicRules = existing.lastKnownGoodRules || [];
     dynamicRules = dynamicRules.concat(buildCustomRules(settings));
+    dynamicRules = applyDomainExclusions(dynamicRules, settings.domainExclusions);
   }
   dynamicRules = deduplicateRules(dynamicRules);
   for (const rule of dynamicRules) {
     if (!validateRuleScope(rule, PROTECTED_DOMAINS)) throw new Error("Out-of-scope dynamic rule");
   }
-  const quota = await chrome.declarativeNetRequest.getAvailableStaticRuleCount?.() ?? 5000;
-  dynamicRules = enforceRuleQuota(dynamicRules, Number.isFinite(quota) ? 5000 : 5000);
-
-  await chrome.declarativeNetRequest.updateDynamicRules({
-    removeRuleIds: (await chrome.declarativeNetRequest.getDynamicRules()).map((rule) => rule.id),
-    addRules: dynamicRules
-  });
-  await chrome.declarativeNetRequest.updateEnabledRulesets({
-    disableRulesetIds: ["yt_adshield_static"],
-    enableRulesetIds: settings.protectionEnabled && settings.networkFilteringEnabled && !settings.recoveryMode
-      ? ["yt_adshield_static"]
-      : []
-  });
+  dynamicRules = enforceRuleQuota(dynamicRules.slice(0, 5000), 5000);
+  const enabled = settings.protectionEnabled &&
+    settings.networkFilteringEnabled &&
+    !settings.recoveryMode;
+  const existingDynamic = await chrome.declarativeNetRequest.getDynamicRules();
+  try {
+    await chrome.declarativeNetRequest.updateEnabledRulesets({
+      disableRulesetIds: ["yt_adshield_static"],
+      enableRulesetIds: []
+    });
+    await chrome.declarativeNetRequest.updateDynamicRules({
+      removeRuleIds: existingDynamic.map((rule) => rule.id),
+      addRules: dynamicRules
+    });
+    if (enabled) {
+      await chrome.declarativeNetRequest.updateEnabledRulesets({
+        disableRulesetIds: [],
+        enableRulesetIds: ["yt_adshield_static"]
+      });
+    }
+  } catch (error) {
+    await chrome.declarativeNetRequest.updateDynamicRules({
+      removeRuleIds: (await chrome.declarativeNetRequest.getDynamicRules()).map((rule) => rule.id),
+      addRules: existingDynamic
+    }).catch(() => {});
+    throw error;
+  }
+  await chrome.storage.local.set({ activeDynamicRuleCount: dynamicRules.length });
   return dynamicRules.length;
 }
 
-export async function installValidatedRules(text, sourceType, storage = chrome.storage.local) {
+export async function installValidatedRules(text, sourceType, storage = chrome.storage.local, sourceName = "manual import") {
   const settings = await getSettings(storage);
   const rules = compileFilterText(text, PROTECTED_DOMAINS, sourceType, 5000);
+  const previous = await storage.get(["lastKnownGoodRules", "lastKnownGoodHash"]);
+  await storage.set({ lastKnownGoodRules: rules });
+  try {
+    await applyFilterRules(settings);
+  } catch (error) {
+    await storage.set({
+      lastKnownGoodRules: previous.lastKnownGoodRules || [],
+      lastKnownGoodHash: previous.lastKnownGoodHash || ""
+    });
+    await applyFilterRules(settings).catch(() => {});
+    throw error;
+  }
   await storage.set({
     lastKnownGoodRules: rules,
     lastKnownGoodHash: await sha256Text(text),
     lastSuccessfulUpdate: Date.now(),
-    lastUpdateError: ""
+    lastUpdateAttempt: Date.now(),
+    lastUpdateError: "",
+    lastUpdateSource: sourceName
   });
-  return applyFilterRules(settings);
+  return rules.length;
 }
 
 export async function restoreLastKnownGood(storage = chrome.storage.local) {

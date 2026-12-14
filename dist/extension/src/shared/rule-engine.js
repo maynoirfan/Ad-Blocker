@@ -1,4 +1,9 @@
-import { DYNAMIC_RULE_MAX_ID, DYNAMIC_RULE_START_ID, YOUTUBE_INITIATORS, YOUTUBE_TOP_DOMAINS } from "./constants.js";
+import {
+  DYNAMIC_RULE_MAX_ID,
+  DYNAMIC_RULE_START_ID,
+  YOUTUBE_INITIATORS,
+  YOUTUBE_TOP_DOMAINS
+} from "./constants.js";
 import { isProtectedDomain, normalizeDomain } from "./domain.js";
 
 export function fnv1a(text) {
@@ -10,10 +15,11 @@ export function fnv1a(text) {
   return hash >>> 0;
 }
 
-export function ruleIdForDomain(domain, prefix = DYNAMIC_RULE_START_ID) {
+export function ruleIdForDomain(domain, prefix = DYNAMIC_RULE_START_ID, maxId = DYNAMIC_RULE_MAX_ID) {
   const normalized = normalizeDomain(domain);
   if (!normalized) throw new Error("Invalid domain");
-  const range = DYNAMIC_RULE_MAX_ID - prefix + 1;
+  const range = maxId - prefix + 1;
+  if (range < 1) throw new Error("Invalid rule ID range");
   return prefix + (fnv1a(normalized) % range);
 }
 
@@ -33,6 +39,26 @@ export function deduplicateRules(rules) {
     if (!byKey.has(key)) byKey.set(key, rule);
   }
   return [...byKey.values()];
+}
+
+export function resolveRuleIdCollisions(rules, prefix = DYNAMIC_RULE_START_ID, maxId = DYNAMIC_RULE_MAX_ID) {
+  const used = new Set();
+  return rules.map((rule) => {
+    if (!Number.isInteger(rule.id) || rule.id < prefix || rule.id > maxId) {
+      throw new Error(`Rule ID outside range: ${rule.id}`);
+    }
+    if (!used.has(rule.id)) {
+      used.add(rule.id);
+      return rule;
+    }
+    let candidate = rule.id;
+    while (used.has(candidate)) {
+      candidate += 1;
+      if (candidate > maxId) candidate = prefix;
+    }
+    used.add(candidate);
+    return { ...rule, id: candidate };
+  });
 }
 
 export function validateRuleScope(rule, protectedDomains) {
@@ -60,11 +86,11 @@ export function validateRuleScope(rule, protectedDomains) {
   return true;
 }
 
-export function domainToBlockRule(domain, protectedDomains) {
+export function domainToBlockRule(domain, protectedDomains, prefix = DYNAMIC_RULE_START_ID, maxId = DYNAMIC_RULE_MAX_ID) {
   const normalized = normalizeDomain(domain);
   if (!normalized || isProtectedDomain(normalized, protectedDomains)) return null;
   return {
-    id: ruleIdForDomain(normalized),
+    id: ruleIdForDomain(normalized, prefix, maxId),
     priority: 1,
     action: { type: "block" },
     condition: {

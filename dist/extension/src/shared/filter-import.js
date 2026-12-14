@@ -1,4 +1,10 @@
-import { domainToBlockRule, deduplicateRules, enforceRuleQuota, validateRuleScope } from "./rule-engine.js";
+import {
+  domainToBlockRule,
+  deduplicateRules,
+  enforceRuleQuota,
+  resolveRuleIdCollisions,
+  validateRuleScope
+} from "./rule-engine.js";
 import { normalizeDomain } from "./domain.js";
 
 export const SUPPORTED_SOURCE_TYPES = ["hagezi-domains", "easylist-text"];
@@ -61,5 +67,10 @@ export function compileFilterText(text, protectedDomains, sourceType = "hagezi-d
   for (const rule of parsed.rules) {
     if (!validateRuleScope(rule, protectedDomains)) throw new Error("Invalid or out-of-scope rule");
   }
-  return enforceRuleQuota(parsed.rules, quota);
+  if (sourceType === "hagezi-domains" && parsed.rules.length > quota) {
+    const bounded = resolveRuleIdCollisions(parsed.rules.slice(0, quota));
+    return enforceRuleQuota(bounded, quota);
+  }
+  const resolved = resolveRuleIdCollisions(parsed.rules);
+  return enforceRuleQuota(resolved, quota);
 }

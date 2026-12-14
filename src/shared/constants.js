@@ -1,5 +1,5 @@
 export const YOUTUBE_TOP_DOMAINS = ["youtube.com"];
-export const YOUTUBE_INITIATORS = ["www.youtube.com", "m.youtube.com", "youtube.com"];
+export const YOUTUBE_INITIATORS = ["www.youtube.com", "m.youtube.com"];
 export const YOUTUBE_ORIGINS = ["https://www.youtube.com", "https://m.youtube.com"];
 
 export const PROTECTED_DOMAINS = [
@@ -27,3 +27,5 @@ export const DEFAULT_SETTINGS = Object.freeze({
 
 export const DYNAMIC_RULE_START_ID = 200000;
 export const DYNAMIC_RULE_MAX_ID = 499999;
+export const CUSTOM_RULE_START_ID = 500000;
+export const CUSTOM_RULE_MAX_ID = 699999;

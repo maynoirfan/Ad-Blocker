@@ -4,6 +4,7 @@
   const TOP_ORIGINS = new Set(["https://www.youtube.com", "https://m.youtube.com"]);
   if (window.top !== window) return;
   if (!TOP_ORIGINS.has(location.origin)) return;
+  document.documentElement.dataset.ytAdShieldLoaded = "true";
 
   const cosmeticSelectors = [
     "ytd-promoted-sparkles-web-renderer",
@@ -67,11 +68,11 @@
         additions += 1;
       });
     }
-    if (additions > 0) sendMessage({ type: "recordHidden", surface: "content" });
+    if (additions > 0) sendMessage({ type: "recordHidden", count: additions, surface: "content" });
   }
 
   function restoreCosmetics() {
-    document.querySelectorAll('[data-yt-adshield-hidden="true"]').forEach((element) => {
+    document.querySelectorAll('[data-yt-ad-shield-hidden="true"]').forEach((element) => {
       delete element.dataset.ytAdShieldHidden;
       element.removeAttribute("aria-hidden");
     });
@@ -131,9 +132,19 @@
   }
 
   function applyState(nextSettings) {
-    const previous = settings;
     settings = nextSettings;
+    document.documentElement.dataset.ytAdShieldProtection =
+      settings.protectionEnabled && !settings.recoveryMode ? "true" : "false";
+    document.documentElement.dataset.ytAdShieldSponsored =
+      settings.sponsoredFilteringEnabled ? "true" : "false";
     if (!settings.protectionEnabled || settings.recoveryMode) {
+      stopObserver();
+      restoreCosmetics();
+      return;
+    }
+    if (!settings.sponsoredFilteringEnabled &&
+        !settings.videoSkippingEnabled &&
+        !settings.shortsProtectionEnabled) {
       stopObserver();
       restoreCosmetics();
       return;
@@ -158,6 +169,10 @@
 
   chrome.runtime.onMessage.addListener((message) => {
     if (message?.type === "settingsChanged") applyState(message.settings);
+  });
+  chrome.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName !== "local" || !changes.ytAdShieldSettings) return;
+    applyState(changes.ytAdShieldSettings.newValue);
   });
 
   addEventListener("pageshow", loadState);
