@@ -24,6 +24,9 @@
     ".ytp-ad-skip-button",
     ".ytp-ad-skip-button-modern",
     ".ytp-skip-ad-button",
+    "[id^=\"skip-button\"]",
+    ".ytp-ad-skip-button-container button",
+    ".ytp-skip-ad button",
     "button.ytp-ad-overlay-close-button",
     ".ytp-ad-player-overlay-skip-or-preview button"
   ];
@@ -93,14 +96,24 @@
       control.closest(".ytp-ad-player-overlay") ||
       control.closest(".ytp-ad-player-overlay-layout") ||
       control.closest(".ytp-ad-player-overlay-skip-or-preview") ||
+      control.closest(".ytp-ad-skip-button-container") ||
       control.closest(".ytp-skip-ad") ||
       control.closest(".ytp-ad-module") ||
       control.closest(".video-ads") ||
+      control.id?.startsWith("skip-button") ||
       control.classList.contains("ytp-ad-skip-button") ||
       control.classList.contains("ytp-ad-skip-button-modern") ||
       control.classList.contains("ytp-skip-ad-button") ||
       control.classList.contains("ytp-ad-overlay-close-button")
     );
+  }
+
+  function triggerSkipControl(control) {
+    const eventInit = { bubbles: true, cancelable: true, view: window };
+    for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup"]) {
+      control.dispatchEvent(new MouseEvent(type, eventInit));
+    }
+    control.click();
   }
 
   function getActivePlayerVideo() {
@@ -146,12 +159,11 @@
         const lastClicked = clickedControlTimestamps.get(control) || 0;
         if (now - lastClicked < 400 || !isVisible(control) || !belongsToAdInterface(control)) continue;
         clickedControlTimestamps.set(control, now);
-        control.click();
+        triggerSkipControl(control);
         if (!adHandledForCurrentState) {
           adHandledForCurrentState = true;
           sendMessage({ type: "recordSkip", surface: "content" });
         }
-        return;
       }
     }
 
