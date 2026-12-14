@@ -42,5 +42,49 @@
       "topDomains": ["youtube.com"],
       "initiatorDomains": ["www.youtube.com", "m.youtube.com"]
     }
+  },
+  {
+    "id": 100005,
+    "priority": 1,
+    "action": { "type": "block" },
+    "condition": {
+      "urlFilter": "||youtube.com/pagead/",
+      "resourceTypes": ["sub_frame", "script", "image", "xmlhttprequest"],
+      "topDomains": ["youtube.com"],
+      "initiatorDomains": ["www.youtube.com", "m.youtube.com"]
+    }
+  },
+  {
+    "id": 100006,
+    "priority": 1,
+    "action": { "type": "block" },
+    "condition": {
+      "urlFilter": "||youtube.com/api/stats/ads",
+      "resourceTypes": ["image", "xmlhttprequest", "ping"],
+      "topDomains": ["youtube.com"],
+      "initiatorDomains": ["www.youtube.com", "m.youtube.com"]
+    }
+  },
+  {
+    "id": 100007,
+    "priority": 1,
+    "action": { "type": "block" },
+    "condition": {
+      "urlFilter": "||youtube.com/ptracking",
+      "resourceTypes": ["image", "xmlhttprequest", "ping"],
+      "topDomains": ["youtube.com"],
+      "initiatorDomains": ["www.youtube.com", "m.youtube.com"]
+    }
+  },
+  {
+    "id": 100008,
+    "priority": 1,
+    "action": { "type": "block" },
+    "condition": {
+      "urlFilter": "||youtube.com/get_midroll_info",
+      "resourceTypes": ["xmlhttprequest"],
+      "topDomains": ["youtube.com"],
+      "initiatorDomains": ["www.youtube.com", "m.youtube.com"]
+    }
   }
 ]

@@ -15,26 +15,35 @@
     "ytd-banner-promo-renderer",
     "ytd-action-companion-ad-renderer",
     "ytd-companion-ad-renderer",
+    "#player-ads",
+    "ytd-engagement-panel-section-list-renderer[target-id=\"engagement-panel-ads\"]",
     "ytm-promoted-video-renderer",
     "ytm-in-feed-ad-layout-renderer"
   ];
   const skipSelectors = [
     ".ytp-ad-skip-button",
     ".ytp-ad-skip-button-modern",
-    ".ytp-skip-ad-button"
+    ".ytp-skip-ad-button",
+    "button.ytp-ad-overlay-close-button",
+    ".ytp-ad-player-overlay-skip-or-preview button"
   ];
   const adStateSelectors = [
     ".ad-showing",
     ".ad-interrupting",
     ".ytp-ad-player-overlay",
-    "ytd-player .ytp-ad-module"
+    ".ytp-ad-player-overlay-layout",
+    "ytd-player .ytp-ad-module",
+    "ytm-player .ytp-ad-player-overlay"
   ];
 
   let settings = null;
   let observer = null;
   let debounceTimer = null;
   let navTimer = null;
-  const clickedControls = new WeakSet();
+  let adPollTimer = null;
+  let savedMuteState = null;
+  let adHandledForCurrentState = false;
+  const clickedControlTimestamps = new WeakMap();
   let lastLocation = location.href;
 
   function isVisible(element) {
@@ -82,25 +91,85 @@
     if (!control) return false;
     return Boolean(
       control.closest(".ytp-ad-player-overlay") ||
+      control.closest(".ytp-ad-player-overlay-layout") ||
+      control.closest(".ytp-ad-player-overlay-skip-or-preview") ||
+      control.closest(".ytp-skip-ad") ||
       control.closest(".ytp-ad-module") ||
       control.closest(".video-ads") ||
       control.classList.contains("ytp-ad-skip-button") ||
       control.classList.contains("ytp-ad-skip-button-modern") ||
-      control.classList.contains("ytp-skip-ad-button")
+      control.classList.contains("ytp-skip-ad-button") ||
+      control.classList.contains("ytp-ad-overlay-close-button")
     );
   }
 
+  function getActivePlayerVideo() {
+    return document.querySelector(
+      "#movie_player video.html5-main-video, .html5-video-player.ad-showing video, ytm-player video"
+    );
+  }
+
+  function restoreVideoState() {
+    if (adPollTimer) {
+      clearInterval(adPollTimer);
+      adPollTimer = null;
+    }
+    adHandledForCurrentState = false;
+    if (savedMuteState !== null) {
+      const video = getActivePlayerVideo();
+      if (video) {
+        video.muted = savedMuteState;
+        if (video.playbackRate > 2) video.playbackRate = 1;
+      }
+      savedMuteState = null;
+    }
+  }
+
   function skipAvailableAds() {
-    if (!settings?.protectionEnabled || !settings?.videoSkippingEnabled) return;
+    if (!settings?.protectionEnabled || !settings?.videoSkippingEnabled) {
+      restoreVideoState();
+      return;
+    }
     const adStateActive = adStateSelectors.some((selector) => document.querySelector(selector));
-    if (!adStateActive) return;
+    if (!adStateActive) {
+      restoreVideoState();
+      return;
+    }
+
+    if (!adPollTimer) {
+      adPollTimer = setInterval(skipAvailableAds, 250);
+    }
+
+    const now = Date.now();
     for (const selector of skipSelectors) {
       for (const control of document.querySelectorAll(selector)) {
-        if (clickedControls.has(control) || !isVisible(control) || !belongsToAdInterface(control)) continue;
-        clickedControls.add(control);
+        const lastClicked = clickedControlTimestamps.get(control) || 0;
+        if (now - lastClicked < 400 || !isVisible(control) || !belongsToAdInterface(control)) continue;
+        clickedControlTimestamps.set(control, now);
         control.click();
-        sendMessage({ type: "recordSkip", surface: "content" });
+        if (!adHandledForCurrentState) {
+          adHandledForCurrentState = true;
+          sendMessage({ type: "recordSkip", surface: "content" });
+        }
         return;
+      }
+    }
+
+    const player = document.querySelector("#movie_player, .html5-video-player");
+    const isVideoAdPlaying = Boolean(
+      player?.classList.contains("ad-showing") || player?.classList.contains("ad-interrupting")
+    );
+    const video = getActivePlayerVideo();
+    if (isVideoAdPlaying && video) {
+      if (savedMuteState === null) savedMuteState = video.muted;
+      video.muted = true;
+      if (Number.isFinite(video.duration) && video.duration > 0 && video.currentTime < video.duration - 0.1) {
+        video.currentTime = video.duration;
+        video.playbackRate = 16;
+        if (!adHandledForCurrentState) {
+          adHandledForCurrentState = true;
+          sendMessage({ type: "recordSkip", surface: "content" });
+        }
       }
     }
   }
@@ -129,6 +198,7 @@
   function stopObserver() {
     if (observer) observer.disconnect();
     observer = null;
+    restoreVideoState();
   }
 
   function applyState(nextSettings) {
