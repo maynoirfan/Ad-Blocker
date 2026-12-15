@@ -43,6 +43,7 @@ export function deduplicateRules(rules) {
 
 export function resolveRuleIdCollisions(rules, prefix = DYNAMIC_RULE_START_ID, maxId = DYNAMIC_RULE_MAX_ID) {
   const used = new Set();
+  if (rules.length > maxId - prefix + 1) throw new Error("Rule ID range exhausted");
   return rules.map((rule) => {
     if (!Number.isInteger(rule.id) || rule.id < prefix || rule.id > maxId) {
       throw new Error(`Rule ID outside range: ${rule.id}`);

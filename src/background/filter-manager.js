@@ -66,6 +66,7 @@ export function applyDomainExclusions(rules, exclusions) {
   const normalizedExclusions = new Set(
     (exclusions || []).map((value) => normalizeDomain(value)).filter(Boolean)
   );
+  if (!normalizedExclusions.size) return rules.slice();
   return rules.filter((rule) => {
     const urlFilter = rule.condition?.urlFilter || "";
     const domains = rule.condition?.requestDomains || [];
@@ -75,8 +76,11 @@ export function applyDomainExclusions(rules, exclusions) {
     if (!candidateDomain) return true;
     const normalized = normalizeDomain(candidateDomain);
     if (!normalized) return true;
-    for (const excluded of normalizedExclusions) {
-      if (normalized === excluded || normalized.endsWith(`.${excluded}`)) return false;
+    // Only a complete label suffix can match a parent exclusion.
+    let suffix = normalized;
+    while (suffix.includes(".")) {
+      if (normalizedExclusions.has(suffix)) return false;
+      suffix = suffix.slice(suffix.indexOf(".") + 1);
     }
     return true;
   });

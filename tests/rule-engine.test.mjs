@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeDomain, isProtectedDomain } from "../src/shared/domain.js";
-import { domainToBlockRule, ruleIdForDomain, deduplicateRules, enforceRuleQuota, validateRuleScope } from "../src/shared/rule-engine.js";
+import { resolveRuleIdCollisions, domainToBlockRule, ruleIdForDomain, deduplicateRules, enforceRuleQuota, validateRuleScope } from "../src/shared/rule-engine.js";
 import { compileFilterText } from "../src/shared/filter-import.js";
 import { detectAdState, findVerifiedSkipControls } from "../src/shared/ad-detection.js";
 import { validateImportedSettings } from "../src/shared/settings.js";
@@ -88,4 +88,25 @@ test("domain exclusions remove downloaded and custom matching domains", () => {
   const custom = domainToBlockRule("ads.example.org", ["youtube.com"], CUSTOM_RULE_START_ID, CUSTOM_RULE_MAX_ID);
   assert.equal(applyDomainExclusions([downloaded, custom], ["example.com"]).length, 1);
   assert.equal(applyDomainExclusions([downloaded, custom], ["example.org"]).length, 1);
+});
+
+test("hosts aliases, IPv6, comments and duplicate names respect protected domains", () => {
+  const rules = compileFilterText("::1 ads.test b.test youtube.com # local\n0.0.0.0 ADS.test c.test", ["youtube.com"]);
+  assert.deepEqual(rules.map(r => r.condition.urlFilter), ["||ads.test/", "||b.test/", "||c.test/"]);
+});
+
+test("unsupported filters never widen into whole-domain blocks", () => {
+  for (const text of ["ads.test/path", "ads.test$script", "ads.test##div", "a.test b.test", "0.0.0.0 a.test b.test/path"]) {
+    assert.throws(() => compileFilterText(text, []), /No valid/);
+  }
+  assert.throws(() => compileFilterText("||ads.test/path^", [], "easylist-text"), /No valid/);
+});
+
+test("exclusions match full label suffixes only", () => {
+  const rules = compileFilterText("a.b.ads.test\notherads.test", []);
+  assert.deepEqual(applyDomainExclusions(rules, ["ADS.test"]), [rules[1]]);
+});
+
+test("an exhausted ID range fails without probing forever", () => {
+  assert.throws(() => resolveRuleIdCollisions([{id:1}, {id:1}], 1, 1), /exhausted/);
 });

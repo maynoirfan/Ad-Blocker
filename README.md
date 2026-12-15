@@ -17,6 +17,10 @@ YT AdShield is a privacy-first Manifest V3 Chrome extension for YouTube (`www.yo
 - **Fail-safe recovery**: Last-known-good rule backup and restoration if a filter update fails validation.
 - **Local-only stats & settings**: Popup and full Settings page with independent toggles for protection, network filtering, video skipping, sponsored filtering, Shorts protection, and automatic updates.
 
+## Importing hosts files
+
+In Settings, select **HaGeZi domains or hosts file** and choose a local .hosts or .txt file. Use one bare domain per line or multiple aliases after a sinkhole address, for example `::1 ads.example.org tracker.example.org # local`. Supported addresses are `0.0.0.0`, `127.0.0.1`, `::` and `::1`. Invalid lines are skipped. Paths, filter modifiers and cosmetic selectors cannot become domain blocks. For EasyList, use the separate format with entries like `||ads.example.org^`.
+
 ## Installation
 
 ### Option 1: Build from source (Recommended)
