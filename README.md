@@ -10,7 +10,7 @@ YT AdShield is a privacy-first Manifest V3 Chrome extension for YouTube (`www.yo
 ## Features
 
 - **YouTube-scoped network filtering**: Static `declarativeNetRequest` rules blocking ad-tech domains (`doubleclick.net`, `googlesyndication.com`, `googleadservices.com`) and YouTube ad/tracking endpoints (`/pagead/`, `/api/stats/ads`, `/ptracking`, `/get_midroll_info`) while preserving `googlevideo.com` media playback.
-- **In-player video ad handling** ? Video ad skipping strips known ad fields from YouTube player data before playback. It keeps unmatched paths and ordinary video data intact. When an ad still loads, it mutes the ad and clicks Skip if available. Ads already stitched into the video stream and new player formats can still interrupt playback.
+- **Video ad skipping** removes known ad fields from the initial player data and from watch, playlist and prefetch responses. It reads saved settings independently of filter downloads. When an ad still loads, it mutes the ad and clicks Skip when available. Ads stitched into the video stream and new player formats can still interrupt playback.
 - **Cosmetic ad hiding**: Hides sponsored cards, in-feed ads, companion ads and mobile YouTube promotional placements using local CSS and a `MutationObserver`.
 - **Automatic & manual filter updates**: Fetches domain lists over HTTPS (HaGeZi Light via jsDelivr) with timeout, size, and syntax validation, plus manual `.txt` filter import (`hagezi-domains` and `easylist-text` domain rules).
 - **Custom domains & exclusions**: Add custom blocked domains or exclude specific domains in the Settings page.
@@ -51,7 +51,7 @@ If you already loaded `dist/extension` in Chrome and pull new changes:
 
 ### Option 2: Package zip archive
 
-To generate a distributable zip (`dist/YT-AdShield-v1.0.3.zip`):
+To generate a distributable zip (`dist/YT-AdShield-v1.0.4.zip`):
 
 ```powershell
 npm run package
@@ -96,6 +96,6 @@ See [PRIVACY.md](PRIVACY.md) and [SECURITY_AUDIT.md](SECURITY_AUDIT.md) for deta
 - Network filtering does not display per-request blocked counts because that requires `declarativeNetRequestFeedback`, which is intentionally excluded for privacy.
 - Live YouTube behavior is not represented as tested unless explicitly verified in a browser session.
 
-## v1.0.2 verification
+## Browser verification
 
 The package name follows the manifest version. Use `npm run test:browser:fixture` for deterministic YouTube-origin and iframe fixtures, and `npm run test:browser` for a separate live-page check. A fixture pass does not prove actual YouTube video playback or ad behavior.

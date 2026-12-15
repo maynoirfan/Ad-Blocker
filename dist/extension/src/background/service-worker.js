@@ -132,13 +132,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const trustedSurface = isExtensionSurface(sender, message?.surface);
     switch (message?.type) {
       case "getState": {
-        if (!isYouTubeMessageOrigin(sender) && !trustedSurface) {
-          throw new Error("Unauthorized origin");
-        }
+        if (!trustedSurface) throw new Error("Unauthorized surface");
         const settings = await getSettings();
         const stored = await chrome.storage.local.get([
           "ytAdShieldStats",
-          "lastKnownGoodRules",
           "lastSuccessfulUpdate",
           "lastUpdateAttempt",
           "lastUpdateError",

@@ -5,7 +5,7 @@ import vm from "node:vm";
 import { DEFAULT_SETTINGS } from "../src/shared/constants.js";
 
 const code=await readFile(new URL("../src/content/content-script.js",import.meta.url),"utf8");
-function setup() {
+function setup({ deferSettings = false } = {}) {
   class Element {
     constructor(){this.dataset={};this.attributes=new Map();this.isConnected=true;this.muted=false;this.playbackRate=1.25;this.currentTime=4;this.classList={contains:()=>false};}
     getBoundingClientRect(){return {width:100,height:100};}
@@ -19,7 +19,7 @@ function setup() {
   player.querySelectorAll=()=>[];
   player.classList.contains=key=>key==="ad-showing"&&ad;
   const promotion=new Element();promotion.setAttribute("aria-hidden","false");
-  let onChange, onMutation;
+  let onChange, onMutation, readSettings;
   const timers=new Map(); let timerId=0;
   const root=new Element();
   const window={};window.top=window;
@@ -32,17 +32,36 @@ function setup() {
   const context={window,document,HTMLElement:Element,location:{origin:"https://www.youtube.com",pathname:"/watch",href:"https://www.youtube.com/watch?v=test"},
     getComputedStyle:()=>({visibility:"visible",display:"block"}),
     chrome:{runtime:{onMessage:{addListener(){}},sendMessage:(message,callback)=>callback?.({ok:true,result:{settings:{...DEFAULT_SETTINGS}}})},
-      storage:{onChanged:{addListener(fn){onChange=fn;}}}},
+      storage:{
+        local:{get(key, callback) {
+          assert.equal(key, "ytAdShieldSettings");
+          readSettings = () => callback({ytAdShieldSettings:{...DEFAULT_SETTINGS}});
+          if (!deferSettings) readSettings();
+        }},
+        onChanged:{addListener(fn){onChange=fn;}}
+      }},
     MutationObserver:class {constructor(fn){onMutation=fn;}observe(){}disconnect(){}},
     setTimeout:fn=>{const id=++timerId;timers.set(id,()=>{timers.delete(id);fn();});return id;},clearTimeout:id=>timers.delete(id),
     setInterval:fn=>{timers.set(++timerId,fn);return timerId;},clearInterval:id=>timers.delete(id),
     addEventListener(){},console};
   vm.runInNewContext(code,context);
-  return {promotion,root,timers,get video(){return video;},newVideo(){video=new Element();return video;},
+  return {promotion,root,timers,readSettings,get video(){return video;},newVideo(){video=new Element();return video;},
     mutate(){onMutation();},setAd(value){ad=value;},
     setSettings(patch){onChange({ytAdShieldSettings:{newValue:{...DEFAULT_SETTINGS,...patch}}},"local");},
     runTimers(){for(const fn of [...timers.values()])fn();}};
 }
+
+test("a stale startup read cannot override a newer recovery setting", () => {
+  const page = setup({ deferSettings: true });
+  page.setAd(true);
+  assert.equal(page.root.dataset.ytAdShieldPlayerFilter, undefined);
+  page.setSettings({ recoveryMode: true });
+  page.readSettings();
+  assert.equal(page.root.dataset.ytAdShieldPlayerFilter, "false");
+  assert.equal(page.promotion.dataset.ytAdShieldHidden, undefined);
+  assert.equal(page.video.muted, false);
+  assert.equal(page.timers.size, 0);
+});
 
 test("recovery cancels queued work and restores original accessibility/mute state",()=>{
   const page=setup();

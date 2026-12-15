@@ -285,24 +285,29 @@ try {
   await youtube.evaluate(() => document.getElementById("yt-adshield-synthetic-promoted-placement")?.remove());
   await youtube.evaluate(() => {
     window.__ytAdShieldSyntheticSkipClicks = 0;
-    const adState = document.createElement("div");
-    adState.className = "ad-showing";
-    adState.id = "yt-adshield-synthetic-ad-state";
-    const player = document.createElement("ytd-player");
+    // A live ytd-player custom element replaces its children on connection.
+    // Keep the synthetic control in its own ordinary player container.
+    const player = document.createElement("div");
+    player.id = "yt-adshield-synthetic-ad-state";
+    player.className = "html5-video-player ad-showing";
+    player.style.cssText = "position:fixed;top:0;left:0;width:180px;height:72px";
     const module = document.createElement("div");
     module.className = "ytp-ad-module";
     const button = document.createElement("button");
     button.className = "ytp-ad-skip-button";
     button.id = "yt-adshield-synthetic-skip";
     button.textContent = "Skip Ad";
+    button.addEventListener("click", () => {
+      window.__ytAdShieldSyntheticSkipClicks += 1;
+      button.disabled = true;
+      player.classList.remove("ad-showing");
+    });
     module.appendChild(button);
     player.appendChild(module);
-    adState.appendChild(player);
-    document.documentElement.appendChild(adState);
-    document.getElementById("yt-adshield-synthetic-skip")
-      ?.addEventListener("click", () => { window.__ytAdShieldSyntheticSkipClicks += 1; });
+    document.body.appendChild(player);
   });
-  await youtube.waitForTimeout(700);
+  await youtube.waitForFunction(() => window.__ytAdShieldSyntheticSkipClicks > 0,
+    undefined, { timeout: 5000 });
   const youtubeSkip = await youtube.evaluate(() => {
     const button = document.getElementById("yt-adshield-synthetic-skip");
     if (!button) return { present: false, visible: false };

@@ -30,14 +30,13 @@
   let settings = null;
   let observer = null;
   let processingTimer = null;
-  let navTimer = null;
+  let settingsRevision = 0;
   let adPollTimer = null;
   let mutedVideo = null;
   let savedMuteState = null;
   const hiddenElements = new Map();
   let adHandledForCurrentState = false;
   let attempts = new WeakMap();
-  let lastLocation = location.href;
 
   function isVisible(element) {
     if (!(element instanceof HTMLElement)) return false;
@@ -107,21 +106,32 @@
     restoreMute();
   }
 
+  function findControl(player, selector) {
+    if (player) {
+      const local = Array.from(player.querySelectorAll(selector)).find(isVisible);
+      if (local) return local;
+    }
+    // The ad overlay can be a sibling of the video player. Avoid other players.
+    for (const element of document.querySelectorAll(selector)) {
+      const owner = element.closest("#movie_player, .html5-video-player, ytm-player");
+      if (player && owner && !owner.contains(player)) continue;
+      if (!owner && !element.closest("ytd-player, .ytp-ad-module, .video-ads")) continue;
+      if (isVisible(element)) return element;
+    }
+    return null;
+  }
+
   function skipAvailableAds() {
-    if (!settings?.protectionEnabled || settings.recoveryMode || !settings.videoSkippingEnabled) {
+    if (!settings?.protectionEnabled || settings.recoveryMode || !settings.videoSkippingEnabled ||
+        location.pathname.startsWith("/embed/")) {
       restoreVideoState();
       return;
     }
     const player = document.querySelector(
-      "#movie_player.ad-showing, #movie_player.ad-interrupting, .html5-video-player.ad-showing, .html5-video-player.ad-interrupting, ytm-player.ad-showing"
+      "#movie_player.ad-showing, #movie_player.ad-interrupting, .html5-video-player.ad-showing, .html5-video-player.ad-interrupting, ytm-player.ad-showing, ytm-player.ad-interrupting"
     );
-    // Some layouts put the ad controls outside the video container.
-    const scope = player || document;
-    const inPlayer = element => isVisible(element) && element.closest(
-      "#movie_player, .html5-video-player, ytd-player, ytm-player, .ytp-ad-module, .video-ads"
-    );
-    const control = Array.from(scope.querySelectorAll(skipSelectors)).find(inPlayer) ||
-      Array.from(scope.querySelectorAll("button.ytp-ad-overlay-close-button")).find(inPlayer);
+    const control = findControl(player, skipSelectors) ||
+      findControl(player, "button.ytp-ad-overlay-close-button");
     if (!player && !control) {
       restoreVideoState();
       return;
@@ -184,12 +194,11 @@
     observer = null;
     clearTimeout(processingTimer);
     processingTimer = null;
-    clearTimeout(navTimer);
-    navTimer = null;
     restoreVideoState();
   }
 
   function applyState(nextSettings) {
+    if (location.pathname.startsWith("/embed/")) nextSettings = null;
     document.documentElement.dataset.ytAdShieldPlayerFilter = String(Boolean(
       nextSettings?.protectionEnabled && nextSettings.videoSkippingEnabled && !nextSettings.recoveryMode
     ));
@@ -224,10 +233,14 @@
   }
 
   function loadState() {
+    // Read only settings. A filter download may keep the worker's mutation queue
+    // busy for longer than it takes the player to start.
+    const revision = ++settingsRevision;
     try {
-      chrome.runtime.sendMessage({ type: "getState", surface: "content" }, (response) => {
-        if (chrome.runtime.lastError || !response?.ok) { applyState(null); return; }
-        applyState(response.result.settings);
+      chrome.storage.local.get("ytAdShieldSettings", (stored) => {
+        const error = chrome.runtime.lastError;
+        if (revision !== settingsRevision) return;
+        applyState(error ? null : stored?.ytAdShieldSettings);
       });
     } catch {
       // Fail closed: no cosmetic or skip changes if state cannot be verified.
@@ -240,19 +253,14 @@
   });
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if (areaName !== "local" || !changes.ytAdShieldSettings) return;
+    settingsRevision += 1;
     applyState(changes.ytAdShieldSettings.newValue);
   });
 
-  addEventListener("pageshow", loadState);
-  addEventListener("yt-navigate-finish", () => {
-    clearTimeout(navTimer);
-    navTimer = setTimeout(() => {
-      if (location.href !== lastLocation) {
-        lastLocation = location.href;
-        loadState();
-      }
-    }, 120);
+  addEventListener("pageshow", (event) => {
+    if (event.persisted || !settings) loadState();
   });
+  addEventListener("yt-navigate-finish", loadState);
 
   loadState();
 })();

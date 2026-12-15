@@ -18,7 +18,7 @@ YT AdShield does not collect or transmit:
 
 Settings, timestamps, filter rules, and aggregate skip/hidden counters are stored locally using Chrome Storage. They are not transmitted to a server.
 
-Video ad skipping edits known ad fields in YouTube player data in memory. Its page script has no Chrome extension API bridge and makes no requests. Only a setting flag is exposed to the page. The extension does not read cookies, session IDs, request headers, or request bodies.
+Video ad skipping edits known ad fields in YouTube player data in memory. Its page script has no Chrome extension API bridge and makes no requests. The isolated content script reads settings from local extension storage and uses page attributes to indicate which protections are active. Navigation checks use the page path without saving a page URL. The extension does not read cookies, session IDs, request headers, or request bodies.
 
 ## Permissions
 
@@ -26,7 +26,7 @@ The extension uses only `storage`, `alarms`, and `declarativeNetRequest`. It doe
 
 ## Updates
 
-Filter updates use fixed HTTPS URLs and anonymous requests with credentials omitted. Update files are checked for size, format, domain validity, SHA-256 integrity, protected-domain violations, unsupported syntax, duplicates, and rule quota limits. A failed update preserves the last-known-good ruleset.
+Automatic updates are enabled by default. They request the same HaGeZi list from jsDelivr on installation and every four hours, with credentials omitted. The provider can see the connection's IP address. These requests carry no YouTube browsing data. Turn off Automatic updates in Settings to use only manual updates. The extension uses SHA-256 to detect changes and checks size, format, domain validity, protected domains, duplicates and rule quotas before installing rules.
 
 ## Recovery
 

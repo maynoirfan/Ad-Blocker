@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.4
+
+- Load saved settings independently of filter downloads and clean up player data received during startup.
+- Filter ad slots in watch, playlist and prefetched player responses, including batched responses.
+- Find Skip controls in sibling ad overlays and ignore controls in other players.
+- Stop retaining the page URL during navigation and limit detailed status messages to the popup and settings page.
+
 ## 1.0.3
 
 - Remove known ad fields from YouTube player data locally before playback when Video ad skipping is enabled.
