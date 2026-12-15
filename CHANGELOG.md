@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.2
+
+- Check for Skip during continuous player updates, retry ignored clicks and hide and mute detected video ads while waiting.
+
 ## 1.0.1
 
 - Reserve dynamic rule capacity for custom domains and exclusions; exclusions also override static block rules in YouTube scope.

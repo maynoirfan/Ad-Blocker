@@ -2,3 +2,8 @@ html[data-yt-ad-shield-protection="true"][data-yt-ad-shield-sponsored="true"] [d
   display: none !important;
   visibility: hidden !important;
 }
+
+/* Leave countdown, Skip and playback controls visible. */
+html[data-yt-ad-shield-protection="true"] video[data-yt-ad-shield-ad="true"] {
+  opacity: 0 !important;
+}

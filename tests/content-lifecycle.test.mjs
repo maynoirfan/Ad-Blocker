@@ -15,6 +15,8 @@ function setup() {
   }
   let video=new Element(),ad=false;
   const player=new Element();
+  player.querySelector=()=>video;
+  player.querySelectorAll=()=>[];
   player.classList.contains=key=>key==="ad-showing"&&ad;
   const promotion=new Element();promotion.setAttribute("aria-hidden","false");
   let onChange, onMutation;
@@ -23,9 +25,7 @@ function setup() {
   const window={};window.top=window;
   const document={documentElement:root,
     querySelector:s=>{
-      if(s.startsWith("#movie_player video"))return video;
-      if(s.startsWith("#movie_player,"))return player;
-      if(s===".ad-showing"&&ad)return player;
+      if(s.startsWith("#movie_player.ad-showing")&&ad)return player;
       return null;
     },
     querySelectorAll:s=>s==="ytd-promoted-video-renderer"?[promotion]:[]};
@@ -34,7 +34,7 @@ function setup() {
     chrome:{runtime:{onMessage:{addListener(){}},sendMessage:(message,callback)=>callback?.({ok:true,result:{settings:{...DEFAULT_SETTINGS}}})},
       storage:{onChanged:{addListener(fn){onChange=fn;}}}},
     MutationObserver:class {constructor(fn){onMutation=fn;}observe(){}disconnect(){}},
-    setTimeout:fn=>{timers.set(++timerId,fn);return timerId;},clearTimeout:id=>timers.delete(id),
+    setTimeout:fn=>{const id=++timerId;timers.set(id,()=>{timers.delete(id);fn();});return id;},clearTimeout:id=>timers.delete(id),
     setInterval:fn=>{timers.set(++timerId,fn);return timerId;},clearInterval:id=>timers.delete(id),
     addEventListener(){},console};
   vm.runInNewContext(code,context);
@@ -70,4 +70,18 @@ test("mute restoration targets the previous video and preserves playback speed",
   assert.equal(old.muted,false);assert.equal(next.muted,true);
   page.setAd(false);page.mutate();page.runTimers();
   assert.equal(next.muted,false);assert.equal(next.playbackRate,1.25);
+});
+
+test("continuous player updates cannot postpone ad handling or hide normal playback",()=>{
+  const page=setup();
+  page.setAd(true);
+  page.mutate();
+  const first=[...page.timers.keys()][0];
+  for(let i=0;i<50;i++) page.mutate();
+  assert.ok(page.timers.has(first));
+  page.runTimers();
+  assert.equal(page.video.dataset.ytAdShieldAd,"true");
+  page.setSettings({videoSkippingEnabled:false});
+  assert.equal(page.video.dataset.ytAdShieldAd,undefined);
+  assert.equal(page.video.muted,false);
 });

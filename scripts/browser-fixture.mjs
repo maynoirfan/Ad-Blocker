@@ -42,15 +42,37 @@ try {
     const player=document.querySelector("#movie_player");
     const video=player.querySelector("video");
     video.muted=false; video.playbackRate=1.25;
+    window.fixtureClicks=0;
+    window.churn=setInterval(()=>{player.style.width=(300+Date.now()%10)+"px";},35);
     player.classList.add("ad-showing");
     const control=document.createElement("button");
     control.className="ytp-ad-skip-button";control.textContent="Skip Ad";
-    control.addEventListener("click",()=>{window.fixtureClicks=(window.fixtureClicks||0)+1;});
+    control.setAttribute("aria-disabled","true");
+    control.addEventListener("click",()=>{window.fixtureClicks++;});
     player.append(control);
+  });
+  await waitFor(page,()=>getComputedStyle(document.querySelector("video")).opacity==="0");
+  await page.waitForTimeout(5000);
+  assert.equal(await page.evaluate(()=>window.fixtureClicks),0);
+  await page.evaluate(()=>{
+    clearInterval(window.churn);
+    document.querySelector("button").removeAttribute("aria-disabled");
   });
   await waitFor(page,()=>window.fixtureClicks===1 && document.querySelector("video").muted);
   await page.waitForTimeout(600);
   assert.equal(await page.evaluate(()=>window.fixtureClicks),1);
+  await waitFor(page,()=>window.fixtureClicks===2);
+  await page.evaluate(()=>{
+    document.querySelector("button").hidden=true;
+    document.querySelector("#movie_player").classList.remove("ad-showing");
+  });
+  await waitFor(page,()=>!document.querySelector("video").muted &&
+    getComputedStyle(document.querySelector("video")).opacity==="1");
+  await page.evaluate(()=>{
+    document.querySelector("#movie_player").classList.add("ad-interrupting");
+    document.querySelector("button").hidden=false;
+  });
+  await waitFor(page,()=>window.fixtureClicks===3 && document.querySelector("video").muted);
   assert.equal(await page.evaluate(()=>document.querySelector("video").playbackRate),1.25);
   const recovered=await send("saveSettings",{recoveryMode:true});
   assert.equal(recovered.ok,true,recovered.error);
