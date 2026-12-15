@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.3
+
+- Remove known ad fields from YouTube player data locally before playback when Video ad skipping is enabled.
+- Remove the black-screen fallback. If an ad reaches the player, mute it and use Skip when available.
+
 ## 1.0.2
 
 - Check for Skip during continuous player updates, retry ignored clicks and hide and mute detected video ads while waiting.

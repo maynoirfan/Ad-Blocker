@@ -17,10 +17,16 @@ try {
     headless: true,
     args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`]
   });
-  await context.route("https://www.youtube.com/**", route => route.fulfill({
-    contentType: "text/html",
-    body: '<!doctype html><body><div id="movie_player" class="html5-video-player" style="height:180px"><video class="html5-main-video" style="width:160px;height:100px"></video></div><ytd-promoted-video-renderer id="promotion" aria-hidden="false" style="display:block;width:30px;height:30px">Promo</ytd-promoted-video-renderer></body>'
-  }));
+  await context.route(/^https:\/\/(www|m)\.youtube\.com\//, route => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname.startsWith("/youtubei/")) return route.fulfill({
+      json: { playerAds: [1], adSlots: [2], adPlacements: [3], streamingData: { fixture: true } }
+    });
+    return route.fulfill({
+      contentType: "text/html",
+      body: '<!doctype html><script>var ytInitialPlayerResponse={adPlacements:[1],streamingData:{fixture:true}};</script><body><div id="movie_player" class="html5-video-player" style="height:180px"><video class="html5-main-video" style="width:160px;height:100px"></video></div><ytd-promoted-video-renderer id="promotion" aria-hidden="false" style="display:block;width:30px;height:30px">Promo</ytd-promoted-video-renderer></body>'
+    });
+  });
   await context.route("https://unrelated.example/**", route => route.fulfill({
     contentType:"text/html", body:'<!doctype html><body>Unrelated<iframe src="https://www.youtube.com/embed/test" width="200" height="150"></iframe></body>'
   }));
@@ -38,6 +44,29 @@ try {
   await page.goto("https://www.youtube.com/watch?v=fixture");
   await waitFor(page,()=>document.documentElement.dataset.ytAdShieldProtection==="true" &&
     document.getElementById("promotion").dataset.ytAdShieldHidden==="true");
+  const readPlayerData = tab => tab.evaluate(async () => {
+    const url = "/youtubei/v1/player?fixture=true";
+    const json = await (await fetch(url)).json();
+    const text = await (await fetch(url)).text();
+    const unrelated = await (await fetch("/youtubei/v1/browse")).json();
+    const xhr = await new Promise((resolve, reject) => {
+      const request = new XMLHttpRequest();
+      request.open("GET", url);
+      request.responseType = "json";
+      request.onload = () => resolve(request.response);
+      request.onerror = reject;
+      request.send();
+    });
+    return { json, text: JSON.parse(text), xhr, unrelated, initial: window.ytInitialPlayerResponse };
+  });
+  for (const tab of [page, await context.newPage()]) {
+    if (tab !== page) await tab.goto("https://m.youtube.com/watch?v=fixture");
+    await waitFor(tab, () => document.documentElement.dataset.ytAdShieldPlayerFilter === "true");
+    const data = await readPlayerData(tab);
+    const expected = { streamingData: { fixture: true } };
+    for (const key of ["json", "text", "xhr", "initial"]) assert.deepEqual(data[key], expected);
+    assert.deepEqual(data.unrelated.playerAds, [1]);
+  }
   await page.evaluate(()=>{
     const player=document.querySelector("#movie_player");
     const video=player.querySelector("video");
@@ -51,7 +80,8 @@ try {
     control.addEventListener("click",()=>{window.fixtureClicks++;});
     player.append(control);
   });
-  await waitFor(page,()=>getComputedStyle(document.querySelector("video")).opacity==="0");
+  await waitFor(page,()=>document.querySelector("video").muted);
+  assert.equal(await page.locator("video").evaluate(video => getComputedStyle(video).opacity), "1");
   await page.waitForTimeout(5000);
   assert.equal(await page.evaluate(()=>window.fixtureClicks),0);
   await page.evaluate(()=>{
@@ -78,6 +108,7 @@ try {
   assert.equal(recovered.ok,true,recovered.error);
   await waitFor(page,()=>document.documentElement.dataset.ytAdShieldProtection==="false" &&
     !document.querySelector("video").muted && document.getElementById("promotion").getAttribute("aria-hidden")==="false");
+  assert.deepEqual((await readPlayerData(page)).json.playerAds, [1]);
   await page.evaluate(()=>document.body.append(document.createElement("ytd-promoted-video-renderer")));
   await page.waitForTimeout(350);
   assert.equal(await page.evaluate(()=>document.querySelectorAll('[data-yt-ad-shield-hidden="true"]').length),0);

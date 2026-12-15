@@ -18,6 +18,8 @@ YT AdShield does not collect or transmit:
 
 Settings, timestamps, filter rules, and aggregate skip/hidden counters are stored locally using Chrome Storage. They are not transmitted to a server.
 
+Video ad skipping edits known ad fields in YouTube player data in memory. Its page script has no Chrome extension API bridge and makes no requests. Only a setting flag is exposed to the page. The extension does not read cookies, session IDs, request headers, or request bodies.
+
 ## Permissions
 
 The extension uses only `storage`, `alarms`, and `declarativeNetRequest`. It does not request host permissions or prohibited browsing APIs.

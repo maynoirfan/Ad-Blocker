@@ -39,6 +39,7 @@ for (const relative of [
   "src/background/service-worker.js",
   "src/background/filter-manager.js",
   "src/content/content-script.js",
+  "src/content/player-filter.js",
   "src/popup/popup.js",
   "src/settings/settings.js"
 ]) {

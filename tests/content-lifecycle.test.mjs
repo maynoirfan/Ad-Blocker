@@ -72,7 +72,7 @@ test("mute restoration targets the previous video and preserves playback speed",
   assert.equal(next.muted,false);assert.equal(next.playbackRate,1.25);
 });
 
-test("continuous player updates cannot postpone ad handling or hide normal playback",()=>{
+test("continuous player updates cannot postpone ad handling",()=>{
   const page=setup();
   page.setAd(true);
   page.mutate();
@@ -80,8 +80,9 @@ test("continuous player updates cannot postpone ad handling or hide normal playb
   for(let i=0;i<50;i++) page.mutate();
   assert.ok(page.timers.has(first));
   page.runTimers();
-  assert.equal(page.video.dataset.ytAdShieldAd,"true");
+  assert.equal(page.video.muted,true);
+  assert.equal(page.root.dataset.ytAdShieldPlayerFilter,"true");
   page.setSettings({videoSkippingEnabled:false});
-  assert.equal(page.video.dataset.ytAdShieldAd,undefined);
+  assert.equal(page.root.dataset.ytAdShieldPlayerFilter,"false");
   assert.equal(page.video.muted,false);
 });

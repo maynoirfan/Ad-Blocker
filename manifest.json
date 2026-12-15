@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "YT AdShield",
   "description": "A privacy-first YouTube advertisement filter.",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "minimum_chrome_version": "145",
   "permissions": [
     "storage",
@@ -29,12 +29,27 @@
         "*://m.youtube.com/embed/*"
       ],
       "js": [
+        "src/content/player-filter.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://m.youtube.com/*"
+      ],
+      "exclude_globs": [
+        "*://www.youtube.com/embed/*",
+        "*://m.youtube.com/embed/*"
+      ],
+      "js": [
         "src/content/content-script.js"
       ],
       "css": [
         "src/content/cosmetic.css"
       ],
-      "run_at": "document_idle"
+      "run_at": "document_start"
     }
   ],
   "declarative_net_request": {

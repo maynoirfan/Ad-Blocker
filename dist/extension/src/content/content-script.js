@@ -91,7 +91,6 @@
 
   function restoreMute() {
     if (mutedVideo) {
-      delete mutedVideo.dataset.ytAdShieldAd;
       mutedVideo.muted = savedMuteState;
     }
     mutedVideo = null;
@@ -134,7 +133,6 @@
     if (video && !mutedVideo) {
       mutedVideo = video;
       savedMuteState = video.muted;
-      video.dataset.ytAdShieldAd = "true";
     }
     if (video && !video.muted) video.muted = true;
     if (!adPollTimer) adPollTimer = setInterval(skipAvailableAds, 150);
@@ -192,6 +190,9 @@
   }
 
   function applyState(nextSettings) {
+    document.documentElement.dataset.ytAdShieldPlayerFilter = String(Boolean(
+      nextSettings?.protectionEnabled && nextSettings.videoSkippingEnabled && !nextSettings.recoveryMode
+    ));
     if (!nextSettings || typeof nextSettings !== "object") {
       settings = null;
       stopObserver();
