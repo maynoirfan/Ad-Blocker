@@ -8,7 +8,7 @@ const output = path.join(root, "dist", "extension");
 await fs.rm(output, { recursive: true, force: true });
 await fs.mkdir(output, { recursive: true });
 
-for (const relative of ["manifest.json", "rules", "src", "PRIVACY.md"]) {
+for (const relative of ["manifest.json", "rules", "src", "PRIVACY.md", "THIRD_PARTY_LICENSES.md"]) {
   await copy(path.join(root, relative), path.join(output, relative));
 }
 await fs.mkdir(path.join(output, "icons"), { recursive: true });

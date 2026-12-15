@@ -10,8 +10,8 @@ YT AdShield is a privacy-first Manifest V3 Chrome extension for YouTube (`www.yo
 ## Features
 
 - **YouTube-scoped network filtering**: Static `declarativeNetRequest` rules blocking ad-tech domains (`doubleclick.net`, `googlesyndication.com`, `googleadservices.com`) and YouTube ad/tracking endpoints (`/pagead/`, `/api/stats/ads`, `/ptracking`, `/get_midroll_info`) while preserving `googlevideo.com` media playback.
-- **In-player video ad handling**: Automatically mutes active video ads, fast-forwards/seeks past ad streams, and dispatches click/pointer events on verified YouTube Skip Ad and overlay close controls, restoring your previous mute state and playback speed once the ad ends.
-- **Cosmetic ad hiding**: Hides sponsored cards, in-feed ads, companion ads, `#player-ads`, and mobile YouTube promotional placements using local CSS and a `MutationObserver`.
+- **In-player video ad handling**: Uses verified available ad skip controls and temporarily mutes a video only during a player ad state. Restores the original mute state on the same video element; never forcibly seeks or changes playback speed.
+- **Cosmetic ad hiding**: Hides sponsored cards, in-feed ads, companion ads and mobile YouTube promotional placements using local CSS and a `MutationObserver`.
 - **Automatic & manual filter updates**: Fetches domain lists over HTTPS (HaGeZi Light via jsDelivr) with timeout, size, and syntax validation, plus manual `.txt` filter import (`hagezi-domains` and `easylist-text` domain rules).
 - **Custom domains & exclusions**: Add custom blocked domains or exclude specific domains in the Settings page.
 - **Fail-safe recovery**: Last-known-good rule backup and restoration if a filter update fails validation.
@@ -28,7 +28,7 @@ YT AdShield is a privacy-first Manifest V3 Chrome extension for YouTube (`www.yo
    ```
 2. Install dependencies and build the extension:
    ```powershell
-   npm install
+   npm ci
    npm run build
    ```
 3. Open Chrome and navigate to `chrome://extensions`.
@@ -47,7 +47,7 @@ If you already loaded `dist/extension` in Chrome and pull new changes:
 
 ### Option 2: Package zip archive
 
-To generate a distributable zip (`dist/YT-AdShield-v1.0.0.zip`):
+To generate a distributable zip (`dist/YT-AdShield-v1.0.1.zip`):
 
 ```powershell
 npm run package
@@ -55,7 +55,7 @@ npm run package
 
 ## Configuration
 
-Click the **YT AdShield** toolbar icon for quick toggles (Protection, Network Filtering, Video Skipping, Sponsored Filtering, Shorts Protection, Automatic Updates) and aggregate skip/hidden counts, or click **Settings** to manage:
+Click the **YT AdShield** toolbar icon for quick toggles (Protection, Network Filtering, Video Skipping, Sponsored Filtering, Shorts Protection, Automatic Updates) and aggregate skip-attempt/hidden counts, or click **Settings** to manage:
 
 - Custom blocked domains and domain exclusions
 - Manual filter file import and last-known-good rule restoration
@@ -65,7 +65,7 @@ Click the **YT AdShield** toolbar icon for quick toggles (Protection, Network Fi
 ## Development & Validation
 
 ```powershell
-npm install
+npm ci
 npm run lint
 npm test
 npm run validate
@@ -91,3 +91,7 @@ See [PRIVACY.md](PRIVACY.md) and [SECURITY_AUDIT.md](SECURITY_AUDIT.md) for deta
 - Server-side or rapidly changing YouTube ad formats may vary by client, account, or region.
 - Network filtering does not display per-request blocked counts because that requires `declarativeNetRequestFeedback`, which is intentionally excluded for privacy.
 - Live YouTube behavior is not represented as tested unless explicitly verified in a browser session.
+
+## v1.0.1 verification
+
+The package name follows the manifest version. Use `npm run test:browser:fixture` for deterministic YouTube-origin and iframe fixtures, and `npm run test:browser` for a separate live-page check. A fixture pass does not prove actual YouTube video playback or ad behavior.

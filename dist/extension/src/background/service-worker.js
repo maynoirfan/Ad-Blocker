@@ -1,5 +1,5 @@
 import { DEFAULT_SETTINGS, YOUTUBE_ORIGINS } from "../shared/constants.js";
-import { getSettings, saveSettings } from "../shared/settings.js";
+import { getSettings, validateImportedSettings } from "../shared/settings.js";
 import {
   UPDATE_SOURCES,
   applyFilterRules,
@@ -10,6 +10,27 @@ import {
 } from "./filter-manager.js";
 
 let updateLock = false;
+let mutationQueue = Promise.resolve();
+function enqueueMutation(task) {
+  const pending = mutationQueue.then(task);
+  mutationQueue = pending.catch(() => {});
+  return pending;
+}
+
+async function commitSettings(patch, replace = false) {
+  const previous = await getSettings();
+  const next = validateImportedSettings(replace ? patch : { ...previous, ...patch });
+  await applyFilterRules(next);
+  try {
+    await chrome.storage.local.set({ ytAdShieldSettings: next });
+    await ensureAlarm();
+  } catch (error) {
+    await chrome.storage.local.set({ ytAdShieldSettings: previous });
+    await applyFilterRules(previous);
+    throw error;
+  }
+  return next;
+}
 
 async function initialize() {
   const existing = await chrome.storage.local.get(["ytAdShieldStats", "ytAdShieldSettings"]);
@@ -46,10 +67,9 @@ async function runUpdate(sourceId) {
     return { ok: false, error: "Update already in progress" };
   }
   updateLock = true;
-  await chrome.storage.local.set({ updateInProgressAt: Date.now() });
   const source = UPDATE_SOURCES.find((item) => item.id === sourceId) || UPDATE_SOURCES[0];
-  await chrome.storage.local.set({ lastUpdateAttempt: Date.now() });
   try {
+    await chrome.storage.local.set({ updateInProgressAt: Date.now(), lastUpdateAttempt: Date.now() });
     const text = await downloadSource(source);
     const hash = await sha256Text(text);
     const stored = await chrome.storage.local.get(["lastKnownGoodHash"]);
@@ -77,36 +97,42 @@ async function runUpdate(sourceId) {
 }
 
 function isYouTubeMessageOrigin(sender) {
-  if (sender.origin) return YOUTUBE_ORIGINS.includes(sender.origin);
-  if (sender.url) {
-    try {
-      const url = new URL(sender.url);
-      return YOUTUBE_ORIGINS.includes(url.origin);
-    } catch {
-      return false;
-    }
+  if (sender.id !== chrome.runtime.id || sender.frameId !== 0 || !sender.url) return false;
+  try {
+    const url = new URL(sender.url);
+    return YOUTUBE_ORIGINS.includes(url.origin) && !url.pathname.startsWith("/embed/");
+  } catch {
+    return false;
   }
-  return false;
 }
 
-chrome.runtime.onInstalled.addListener(async () => {
+function isExtensionSurface(sender, surface) {
+  if (sender.id !== chrome.runtime.id || !["popup", "settings"].includes(surface)) return false;
+  const file = surface === "popup" ? "src/popup/popup.html" : "src/settings/settings.html";
+  return sender.url === chrome.runtime.getURL(file);
+}
+
+chrome.runtime.onInstalled.addListener(() => enqueueMutation(async () => {
   await initialize();
   const settings = await getSettings();
   if (settings.automaticUpdatesEnabled) await runUpdate();
-});
+}).catch(console.error));
 
-chrome.runtime.onStartup.addListener(initialize);
-chrome.alarms.onAlarm.addListener(async (alarm) => {
+chrome.runtime.onStartup.addListener(() => enqueueMutation(initialize).catch(console.error));
+chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name !== "yt-adshield-updates") return;
-  const settings = await getSettings();
-  if (settings.automaticUpdatesEnabled) await runUpdate();
+  enqueueMutation(async () => {
+    const settings = await getSettings();
+    if (settings.automaticUpdatesEnabled) await runUpdate();
+  }).catch(console.error);
 });
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const handle = async () => {
+    const trustedSurface = isExtensionSurface(sender, message?.surface);
     switch (message?.type) {
       case "getState": {
-        if (!isYouTubeMessageOrigin(sender) && message?.surface !== "popup" && message?.surface !== "settings") {
+        if (!isYouTubeMessageOrigin(sender) && !trustedSurface) {
           throw new Error("Unauthorized origin");
         }
         const settings = await getSettings();
@@ -135,32 +161,28 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         };
       }
       case "saveSettings": {
-        if (message?.surface !== "popup" && message?.surface !== "settings") throw new Error("Unauthorized surface");
-        const settings = await saveSettings(message.settings);
-        await applyFilterRules(settings);
-        await ensureAlarm();
+        if (!trustedSurface) throw new Error("Unauthorized surface");
+        if (!message.settings || typeof message.settings !== "object" || Array.isArray(message.settings)) throw new Error("Invalid settings patch");
+        const settings = await commitSettings(message.settings);
         return { ok: true, settings };
       }
       case "checkUpdates":
-        if (message?.surface !== "popup" && message?.surface !== "settings") throw new Error("Unauthorized surface");
+        if (!trustedSurface) throw new Error("Unauthorized surface");
         return runUpdate(message.sourceId);
       case "restoreLastKnownGood":
-        if (message?.surface !== "settings") throw new Error("Unauthorized surface");
+        if (!trustedSurface || message.surface !== "settings") throw new Error("Unauthorized surface");
         await restoreLastKnownGood();
         return { ok: true };
       case "importManualFilter":
-        if (message?.surface !== "settings") throw new Error("Unauthorized surface");
+        if (!trustedSurface || message.surface !== "settings") throw new Error("Unauthorized surface");
         await installValidatedRules(message.text, message.sourceType || "hagezi-domains");
         return { ok: true };
       case "resetToDefaults":
-        if (message?.surface !== "settings") throw new Error("Unauthorized surface");
-        await chrome.storage.local.set({ ytAdShieldSettings: { ...DEFAULT_SETTINGS } });
-        const resetSettings = await getSettings();
-        await applyFilterRules(resetSettings);
-        await ensureAlarm();
+        if (!trustedSurface || message.surface !== "settings") throw new Error("Unauthorized surface");
+        const resetSettings = await commitSettings(DEFAULT_SETTINGS, true);
         return { ok: true, settings: resetSettings };
       case "resetStatistics":
-        if (message?.surface !== "popup" && message?.surface !== "settings") throw new Error("Unauthorized surface");
+        if (!trustedSurface) throw new Error("Unauthorized surface");
         await chrome.storage.local.set({
           ytAdShieldStats: { skippedAds: 0, hiddenAds: 0, resetAt: Date.now() }
         });
@@ -185,7 +207,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         throw new Error("Unknown message");
     }
   };
-  handle().then((result) => sendResponse({ ok: true, result })).catch((error) => {
+  enqueueMutation(handle).then((result) => sendResponse({ ok: true, result })).catch((error) => {
     sendResponse({ ok: false, error: error instanceof Error ? error.message : "Request failed" });
   });
   return true;

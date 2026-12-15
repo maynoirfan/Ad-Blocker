@@ -30,16 +30,19 @@ async function load() {
   document.getElementById("lastUpdate").textContent = formatDate(state.lastSuccessfulUpdate);
   document.getElementById("updateStatus").textContent = state.lastUpdateError || (state.lastSuccessfulUpdate ? "Filters are up to date" : "Bundled rules ready");
   const status = document.getElementById("statusText");
-  status.classList.toggle("off", !state.settings.protectionEnabled);
-  status.innerHTML = `<span></span>${state.settings.protectionEnabled ? "Protection active" : "Protection paused"}`;
+  const active = state.settings.protectionEnabled && !state.settings.recoveryMode;
+  status.classList.toggle("off", !active);
+  status.replaceChildren(document.createElement("span"),
+    state.settings.recoveryMode ? "Recovery mode" : active ? "Protection active" : "Protection paused");
   document.getElementById("version").textContent = `v${chrome.runtime.getManifest().version}`;
 }
 
 async function saveSettings() {
   const patch = {};
   for (const id of ids) patch[id] = document.getElementById(id).checked;
-  await send({ type: "saveSettings", surface: "popup", settings: patch });
+  const response = await send({ type: "saveSettings", surface: "popup", settings: patch });
   await load();
+  if (!response?.ok) document.getElementById("updateStatus").textContent = response?.error || "Settings update failed";
 }
 
 for (const id of ids) document.getElementById(id).addEventListener("change", saveSettings);
@@ -49,12 +52,13 @@ document.getElementById("checkUpdates").addEventListener("click", async () => {
   button.disabled = true;
   button.textContent = "Checking...";
   const response = await send({ type: "checkUpdates", surface: "popup" });
-  document.getElementById("updateStatus").textContent = response?.ok
+  await load();
+  const success = response?.ok && response.result?.ok;
+  document.getElementById("updateStatus").textContent = success
     ? (response.result.unchanged ? "No updates available" : "Filters updated")
-    : `Update failed: ${response?.error || "Unknown error"}`;
+    : `Update failed: ${response?.error || response?.result?.error || "Unknown error"}`;
   button.disabled = false;
   button.textContent = "Check for Updates";
-  await load();
 });
 
 document.getElementById("openSettings").addEventListener("click", () => chrome.runtime.openOptionsPage());

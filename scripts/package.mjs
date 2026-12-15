@@ -4,7 +4,9 @@ import zlib from "node:zlib";
 
 const root = process.cwd();
 const source = path.join(root, "dist", "extension");
-const archivePath = path.join(root, "dist", "YT-AdShield-v1.0.0.zip");
+const { version } = JSON.parse(await fs.promises.readFile(path.join(source, "manifest.json"), "utf8"));
+if (!/^\d+(?:\.\d+){1,3}$/.test(version)) throw new Error("Invalid manifest version");
+const archivePath = path.join(root, "dist", `YT-AdShield-v${version}.zip`);
 
 await fs.promises.mkdir(path.dirname(archivePath), { recursive: true });
 await fs.promises.rm(archivePath, { force: true });

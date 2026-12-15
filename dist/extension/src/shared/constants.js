@@ -29,3 +29,8 @@ export const DYNAMIC_RULE_START_ID = 200000;
 export const DYNAMIC_RULE_MAX_ID = 499999;
 export const CUSTOM_RULE_START_ID = 500000;
 export const CUSTOM_RULE_MAX_ID = 699999;
+
+export const EXCLUSION_RULE_START_ID = 700000;
+export const EXCLUSION_RULE_MAX_ID = 899999;
+export const MAX_DYNAMIC_RULES = 5000;
+export const MAX_USER_DOMAINS = 500;

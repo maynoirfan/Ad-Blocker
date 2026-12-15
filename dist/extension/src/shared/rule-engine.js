@@ -61,29 +61,26 @@ export function resolveRuleIdCollisions(rules, prefix = DYNAMIC_RULE_START_ID, m
   });
 }
 
+// Dynamic rules are generated from domain data only. Reject arbitrary filter syntax,
+ // extra conditions and any attempt to broaden the YouTube scope.
 export function validateRuleScope(rule, protectedDomains) {
-  if (!rule || typeof rule !== "object") return false;
-  if (!["block", "allow"].includes(rule.action?.type)) return false;
-  if (rule.action.type !== "allow" && rule.action.type !== "block") return false;
-  if (rule.condition?.domainType || rule.condition?.excludedRequestDomains) return false;
-  if (rule.condition?.regexFilter) {
-    if (rule.condition.regexFilter.length > 512) return false;
-  }
-  const topDomains = rule.condition?.topDomains;
-  const initiatorDomains = rule.condition?.initiatorDomains;
-  if (!Array.isArray(topDomains) || topDomains.join(",") !== YOUTUBE_TOP_DOMAINS.join(",")) return false;
-  if (!Array.isArray(initiatorDomains) ||
-      !YOUTUBE_INITIATORS.every((domain) => initiatorDomains.includes(domain))) return false;
-  if (rule.condition?.excludedInitiatorDomains) return false;
-  if (rule.condition?.excludedTopDomains) return false;
-  if (rule.condition?.resourceTypes?.includes("main_frame")) return false;
-
-  const domains = [
-    ...(rule.condition?.requestDomains || []),
-    ...(rule.condition?.excludedRequestDomains || [])
-  ];
-  if (domains.some((domain) => isProtectedDomain(domain, protectedDomains))) return false;
-  return true;
+  if (!rule || typeof rule !== "object" || !Number.isInteger(rule.id) || rule.id < 1) return false;
+  if (Object.keys(rule).some((key) => !["id", "priority", "action", "condition"].includes(key))) return false;
+  const action = rule.action;
+  const condition = rule.condition;
+  if (!action || !["block", "allow"].includes(action.type) || Object.keys(action).length !== 1) return false;
+  if (!condition || Object.keys(condition).some((key) =>
+    !["urlFilter", "resourceTypes", "topDomains", "initiatorDomains"].includes(key))) return false;
+  const exact = (actual, expected) => Array.isArray(actual) &&
+    actual.length === expected.length && expected.every((value) => actual.includes(value));
+  if (!exact(condition.topDomains, YOUTUBE_TOP_DOMAINS) ||
+      !exact(condition.initiatorDomains, YOUTUBE_INITIATORS)) return false;
+  if (!exact(condition.resourceTypes, ["sub_frame", "script", "image", "xmlhttprequest", ...(action.type === "allow" ? ["media", "ping"] : [])])) return false;
+  if (typeof condition.urlFilter !== "string") return false;
+  const match = /^\|\|([^/]+)\/$/.exec(condition.urlFilter);
+  if (!match || normalizeDomain(match[1]) !== match[1]) return false;
+  if (action.type === "block") return rule.priority === 1 && !isProtectedDomain(match[1], protectedDomains);
+  return rule.priority === 100;
 }
 
 export function domainToBlockRule(domain, protectedDomains, prefix = DYNAMIC_RULE_START_ID, maxId = DYNAMIC_RULE_MAX_ID) {

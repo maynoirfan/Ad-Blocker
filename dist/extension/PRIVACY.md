@@ -28,4 +28,4 @@ Filter updates use fixed HTTPS URLs and anonymous requests with credentials omit
 
 ## Recovery
 
-Users can disable protection, enable recovery mode, restore working rules, or reset settings. Every network rule remains scoped to YouTube.
+Users can disable protection, enable recovery mode, restore working rules, or reset settings. Every network rule uses YouTube top-domain and initiator conditions. Chrome associates service-worker requests without a top-level document with their initiator domain; a synthetic test cannot establish all live browser cases. The extension content script never operates in embedded frames.

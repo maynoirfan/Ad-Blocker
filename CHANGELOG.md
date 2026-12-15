@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.1
+
+- Reserve dynamic rule capacity for custom domains and exclusions; exclusions also override static block rules in YouTube scope.
+- Validate generated rules strictly, restore static and dynamic state on failure, serialize service-worker mutations, and validate settings before saving.
+- Restore mute on the affected video, remove forced seek/speed changes, cancel recovery timers and correct UI status.
+- Correct embedded-frame tests, add a deterministic browser fixture, use manifest-driven ZIP names and gate release artifacts on tests.
+
 ## 1.0.0
 
 - Initial release of YT AdShield

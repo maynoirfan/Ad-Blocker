@@ -11,6 +11,7 @@ for (const permission of manifest.permissions || []) {
   if (!allowedPermissions.has(permission)) errors.push(`Unexpected permission: ${permission}`);
   if (prohibitedPermissions.includes(permission)) errors.push(`Prohibited permission: ${permission}`);
 }
+if (manifest.optional_permissions?.length || manifest.optional_host_permissions?.length) errors.push("Optional permissions are prohibited");
 if (manifest.host_permissions?.length) errors.push("Host permissions are prohibited");
 for (const script of manifest.content_scripts || []) {
   if (!script.matches || script.matches.length !== 2) errors.push("Content script matches must be exactly YouTube domains");
@@ -18,15 +19,18 @@ for (const script of manifest.content_scripts || []) {
   if (!matches.has("https://www.youtube.com/*") || !matches.has("https://m.youtube.com/*")) {
     errors.push("Content script has an out-of-scope YouTube match");
   }
-  if (script.all_frames) errors.push("Content scripts must not run in all frames");
+  if (script.all_frames || script.match_about_blank || script.match_origin_as_fallback) errors.push("Content scripts must run in the matched top frame only");
+  const excludes = script.exclude_globs || [];
+  if (!excludes.includes("*://www.youtube.com/embed/*") || !excludes.includes("*://m.youtube.com/embed/*")) errors.push("Embed exclusions missing");
 }
 const rules = JSON.parse(await fs.readFile("rules/static-rules.json", "utf8"));
 for (const rule of rules) {
   if (rule.condition?.resourceTypes?.includes("main_frame")) errors.push(`Rule ${rule.id} permits main-frame blocking`);
-  if (rule.action?.type === "redirect" || rule.action?.type === "modifyHeaders") errors.push(`Rule ${rule.id} has forbidden action`);
+  if (!Array.isArray(rule.condition?.resourceTypes) || !rule.condition.resourceTypes.length) errors.push(`Rule ${rule.id} must specify resource types`);
+  if (!["block", "allow"].includes(rule.action?.type)) errors.push(`Rule ${rule.id} has forbidden action`);
   const tops = rule.condition?.topDomains || [];
   const initiators = rule.condition?.initiatorDomains || [];
-  if (!tops.includes("youtube.com") || initiators.length === 0) errors.push(`Rule ${rule.id} lacks YouTube scoping`);
+  if (tops.length !== 1 || tops[0] !== "youtube.com" || initiators.length !== 2 || !initiators.includes("www.youtube.com") || !initiators.includes("m.youtube.com")) errors.push(`Rule ${rule.id} lacks YouTube scoping`);
   if (!initiators.every((domain) => ["www.youtube.com", "m.youtube.com"].includes(domain))) {
     errors.push(`Rule ${rule.id} has an initiator outside top-level YouTube pages`);
   }

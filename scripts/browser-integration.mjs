@@ -33,19 +33,6 @@ async function workerEval(expression) {
   return worker.evaluate(expression);
 }
 
-async function sendFromWorker(message) {
-  return workerEval(async (message) => {
-    return new Promise((resolve) => {
-      chrome.runtime.sendMessage(message, (response) => {
-        if (chrome.runtime.lastError) {
-          resolve({ ok: false, error: chrome.runtime.lastError.message });
-        } else {
-          resolve(response);
-        }
-      });
-    });
-  }, message);
-}
 
 try {
   context = await chromium.launchPersistentContext(profileDir, {
@@ -64,7 +51,8 @@ try {
 
   const manifest = await worker.evaluate(() => chrome.runtime.getManifest());
   assert(manifest.manifest_version === 3, "Manifest V3 was not active");
-  assert(manifest.version === "1.0.0", "Unexpected extension version");
+  const sourceManifest = JSON.parse(await fs.readFile(path.join(root, "manifest.json"), "utf8"));
+  assert(manifest.version === sourceManifest.version, "Unexpected extension version");
   assert(manifest.name === "YT AdShield", "Unexpected extension name");
   assert(!manifest.host_permissions?.length, "Host permissions must remain absent");
   results.installation = {
@@ -135,9 +123,9 @@ try {
     });
     const embeddedRequest = await test({
       url: "https://doubleclick.net/test.js",
-      initiator: "https://example.com/",
+      initiator: "https://www.youtube.com/",
       topUrl: "https://example.com/iframe",
-      type: "sub_frame",
+      type: "xmlhttprequest",
       method: "get"
     });
     const mainFrameRequest = await test({
@@ -277,9 +265,7 @@ try {
     element.id = "yt-adshield-synthetic-promoted-placement";
     document.body.appendChild(element);
     return {
-      topFrame: window.top === window,
-      href: location.href,
-      title: document.title
+      topFrame: window.top === window
     };
   });
   const youtubeMarker = await youtube.evaluate(() =>
@@ -296,7 +282,6 @@ try {
       sponsored: document.documentElement.dataset.ytAdShieldSponsored
     };
   });
-  await youtube.screenshot({ path: path.join(screenshotDir, "youtube-live.png"), fullPage: false });
   await youtube.evaluate(() => document.getElementById("yt-adshield-synthetic-promoted-placement")?.remove());
   await youtube.evaluate(() => {
     window.__ytAdShieldSyntheticSkipClicks = 0;
@@ -334,8 +319,6 @@ try {
   });
   results.youtubeLive = {
     topFrame: youtubeBefore.topFrame,
-    href: youtubeBefore.href,
-    title: youtubeBefore.title,
     contentScriptLoaded: youtubeMarker,
     syntheticPromotionPresent: youtubeSynthetic.present,
     protectionState: youtubeSynthetic.protection,
@@ -362,12 +345,12 @@ try {
       hash: before.lastKnownGoodHash || ""
     };
   });
-  const importFailure = await sendFromWorker({
+  const importFailure = await settings.evaluate(() => chrome.runtime.sendMessage({
     type: "importManualFilter",
     surface: "settings",
     text: "",
     sourceType: "hagezi-domains"
-  });
+  }));
   const failureAfter = await workerEval(async () => {
     const after = await chrome.storage.local.get([
       "lastKnownGoodRules",

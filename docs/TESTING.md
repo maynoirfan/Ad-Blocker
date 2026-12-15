@@ -20,3 +20,7 @@ Browser integration should verify YouTube request matching, unrelated-origin non
 ## Live testing
 
 Live YouTube behavior must not be reported as verified unless the browser session was actually performed and its version/layout captured.
+
+Run `npm run test:browser:fixture` for the deterministic Playwright fixture using intercepted local content. It does not contact YouTube for playback and does not prove live ad behavior. Regression tests cover rule quota priority, strict dynamic scope, rollback, recovery state and playback preservation. The separate live harness is informational; test artifacts are not committed by default.
+
+The previously committed v1.0.0 browser report is historical and is not evidence that v1.0.1 passed browser tests. No live video titles or URLs are recorded by the newer harness.
