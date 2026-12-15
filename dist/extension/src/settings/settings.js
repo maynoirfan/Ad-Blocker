@@ -42,6 +42,7 @@ async function load() {
   document.getElementById("hiddenAds").textContent = state.stats.hiddenAds;
   document.getElementById("sourceDetail").textContent =
     `Last attempt: ${formatDate(state.lastUpdateAttempt)}; Last success: ${formatDate(state.lastSuccessfulUpdate)}`;
+  document.getElementById("recoveryMode").textContent = state.settings.recoveryMode ? "Exit recovery mode" : "Temporarily disable filtering";
   document.getElementById("sourceStatus").textContent = state.lastUpdateError ? `Error: ${state.lastUpdateError}` : "Ready";
 }
 
@@ -76,7 +77,7 @@ document.getElementById("saveDomains").addEventListener("click", async () => {
 document.getElementById("checkUpdates").addEventListener("click", async () => {
   document.getElementById("checkUpdates").disabled = true;
   const response = await send({ type: "checkUpdates", surface: "settings" });
-  toast(response?.ok ? "Filter update check completed" : `Update failed: ${response?.error || "Unknown error"}`);
+  toast(response?.ok && response.result?.ok ? "Filter update check completed" : `Update failed: ${response?.error || response?.result?.error || "Unknown error"}`);
   document.getElementById("checkUpdates").disabled = false;
   await load();
 });

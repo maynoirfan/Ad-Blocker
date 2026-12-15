@@ -1,4 +1,4 @@
-[data-yt-ad-shield-hidden="true"] {
+html[data-yt-ad-shield-protection="true"][data-yt-ad-shield-sponsored="true"] [data-yt-ad-shield-hidden="true"] {
   display: none !important;
   visibility: hidden !important;
 }

@@ -2,7 +2,7 @@
   "use strict";
 
   const TOP_ORIGINS = new Set(["https://www.youtube.com", "https://m.youtube.com"]);
-  if (window.top !== window) return;
+  if (window.top !== window || location.pathname.startsWith("/embed/")) return;
   if (!TOP_ORIGINS.has(location.origin)) return;
   document.documentElement.dataset.ytAdShieldLoaded = "true";
 
@@ -15,7 +15,6 @@
     "ytd-banner-promo-renderer",
     "ytd-action-companion-ad-renderer",
     "ytd-companion-ad-renderer",
-    "#player-ads",
     "ytd-engagement-panel-section-list-renderer[target-id=\"engagement-panel-ads\"]",
     "ytm-promoted-video-renderer",
     "ytm-in-feed-ad-layout-renderer"
@@ -24,7 +23,6 @@
     ".ytp-ad-skip-button",
     ".ytp-ad-skip-button-modern",
     ".ytp-skip-ad-button",
-    "[id^=\"skip-button\"]",
     ".ytp-ad-skip-button-container button",
     ".ytp-skip-ad button",
     "button.ytp-ad-overlay-close-button",
@@ -44,9 +42,11 @@
   let debounceTimer = null;
   let navTimer = null;
   let adPollTimer = null;
+  let mutedVideo = null;
   let savedMuteState = null;
+  const hiddenElements = new Map();
   let adHandledForCurrentState = false;
-  const clickedControlTimestamps = new WeakMap();
+  let clickedControls = new WeakSet();
   let lastLocation = location.href;
 
   function isVisible(element) {
@@ -62,19 +62,23 @@
 
   function sendMessage(message) {
     try {
-      chrome.runtime.sendMessage(message);
+      chrome.runtime.sendMessage(message, () => { void chrome.runtime.lastError; });
     } catch {
       // The page is protected even when the service worker is restarting.
     }
   }
 
   function hideCosmetics() {
-    if (!settings?.protectionEnabled || !settings?.sponsoredFilteringEnabled) return;
+    if (!settings?.protectionEnabled || settings.recoveryMode || !settings.sponsoredFilteringEnabled) return;
+    for (const element of hiddenElements.keys()) {
+      if (!element.isConnected) hiddenElements.delete(element);
+    }
     let additions = 0;
     for (const selector of cosmeticSelectors) {
       if (selector.startsWith("ytm-") && !settings.shortsProtectionEnabled) continue;
       document.querySelectorAll(selector).forEach((element) => {
-        if (element.dataset.ytAdShieldHidden === "true") return;
+        if (hiddenElements.has(element)) return;
+        hiddenElements.set(element, { hidden: element.getAttribute("data-yt-ad-shield-hidden"), ariaHidden: element.getAttribute("aria-hidden") });
         element.dataset.ytAdShieldHidden = "true";
         element.setAttribute("aria-hidden", "true");
         additions += 1;
@@ -84,10 +88,13 @@
   }
 
   function restoreCosmetics() {
-    document.querySelectorAll('[data-yt-ad-shield-hidden="true"]').forEach((element) => {
-      delete element.dataset.ytAdShieldHidden;
-      element.removeAttribute("aria-hidden");
-    });
+    for (const [element, original] of hiddenElements) {
+      if (original.hidden === null) element.removeAttribute("data-yt-ad-shield-hidden");
+      else element.setAttribute("data-yt-ad-shield-hidden", original.hidden);
+      if (original.ariaHidden === null) element.removeAttribute("aria-hidden");
+      else element.setAttribute("aria-hidden", original.ariaHidden);
+    }
+    hiddenElements.clear();
   }
 
   function belongsToAdInterface(control) {
@@ -100,7 +107,6 @@
       control.closest(".ytp-skip-ad") ||
       control.closest(".ytp-ad-module") ||
       control.closest(".video-ads") ||
-      control.id?.startsWith("skip-button") ||
       control.classList.contains("ytp-ad-skip-button") ||
       control.classList.contains("ytp-ad-skip-button-modern") ||
       control.classList.contains("ytp-skip-ad-button") ||
@@ -122,28 +128,31 @@
     );
   }
 
+  function restoreMute() {
+    if (mutedVideo && savedMuteState !== null) mutedVideo.muted = savedMuteState;
+    mutedVideo = null;
+    savedMuteState = null;
+  }
+
   function restoreVideoState() {
     if (adPollTimer) {
       clearInterval(adPollTimer);
       adPollTimer = null;
     }
     adHandledForCurrentState = false;
-    if (savedMuteState !== null) {
-      const video = getActivePlayerVideo();
-      if (video) {
-        video.muted = savedMuteState;
-        if (video.playbackRate > 2) video.playbackRate = 1;
-      }
-      savedMuteState = null;
-    }
+    clickedControls = new WeakSet();
+    restoreMute();
   }
 
   function skipAvailableAds() {
-    if (!settings?.protectionEnabled || !settings?.videoSkippingEnabled) {
+    if (!settings?.protectionEnabled || settings.recoveryMode || !settings.videoSkippingEnabled) {
       restoreVideoState();
       return;
     }
-    const adStateActive = adStateSelectors.some((selector) => document.querySelector(selector));
+    const adStateActive = adStateSelectors.some((selector) => {
+      const element = document.querySelector(selector);
+      return Boolean(element && isVisible(element));
+    });
     if (!adStateActive) {
       restoreVideoState();
       return;
@@ -153,12 +162,10 @@
       adPollTimer = setInterval(skipAvailableAds, 250);
     }
 
-    const now = Date.now();
     for (const selector of skipSelectors) {
       for (const control of document.querySelectorAll(selector)) {
-        const lastClicked = clickedControlTimestamps.get(control) || 0;
-        if (now - lastClicked < 400 || !isVisible(control) || !belongsToAdInterface(control)) continue;
-        clickedControlTimestamps.set(control, now);
+        if (clickedControls.has(control) || !isVisible(control) || !belongsToAdInterface(control)) continue;
+        clickedControls.add(control);
         triggerSkipControl(control);
         if (!adHandledForCurrentState) {
           adHandledForCurrentState = true;
@@ -172,21 +179,18 @@
       player?.classList.contains("ad-showing") || player?.classList.contains("ad-interrupting")
     );
     const video = getActivePlayerVideo();
-    if (isVideoAdPlaying && video) {
-      if (savedMuteState === null) savedMuteState = video.muted;
+    // Do not seek or change playbackRate: the player can reuse its video
+    // element for regular content before the ad-state classes update.
+    if (mutedVideo && (mutedVideo !== video || !isVideoAdPlaying)) restoreMute();
+    if (isVideoAdPlaying && video && !mutedVideo) {
+      mutedVideo = video;
+      savedMuteState = video.muted;
       video.muted = true;
-      if (Number.isFinite(video.duration) && video.duration > 0 && video.currentTime < video.duration - 0.1) {
-        video.currentTime = video.duration;
-        video.playbackRate = 16;
-        if (!adHandledForCurrentState) {
-          adHandledForCurrentState = true;
-          sendMessage({ type: "recordSkip", surface: "content" });
-        }
-      }
     }
   }
 
   function processMutations() {
+    if (!settings?.protectionEnabled || settings.recoveryMode) return;
     hideCosmetics();
     skipAvailableAds();
   }
@@ -210,10 +214,22 @@
   function stopObserver() {
     if (observer) observer.disconnect();
     observer = null;
+    clearTimeout(debounceTimer);
+    debounceTimer = null;
+    clearTimeout(navTimer);
+    navTimer = null;
     restoreVideoState();
   }
 
   function applyState(nextSettings) {
+    if (!nextSettings || typeof nextSettings !== "object") {
+      settings = null;
+      stopObserver();
+      restoreCosmetics();
+      document.documentElement.dataset.ytAdShieldProtection = "false";
+      document.documentElement.dataset.ytAdShieldSponsored = "false";
+      return;
+    }
     settings = nextSettings;
     document.documentElement.dataset.ytAdShieldProtection =
       settings.protectionEnabled && !settings.recoveryMode ? "true" : "false";
@@ -239,18 +255,17 @@
   function loadState() {
     try {
       chrome.runtime.sendMessage({ type: "getState", surface: "content" }, (response) => {
-        if (chrome.runtime.lastError || !response?.ok) return;
+        if (chrome.runtime.lastError || !response?.ok) { applyState(null); return; }
         applyState(response.result.settings);
       });
     } catch {
       // Fail closed: no cosmetic or skip changes if state cannot be verified.
-      settings = null;
-      stopObserver();
+      applyState(null);
     }
   }
 
   chrome.runtime.onMessage.addListener((message) => {
-    if (message?.type === "settingsChanged") applyState(message.settings);
+    if (message?.type === "settingsChanged") loadState();
   });
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if (areaName !== "local" || !changes.ytAdShieldSettings) return;

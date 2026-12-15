@@ -78,7 +78,7 @@
 1. Add parser, engine, update, detection, skipping, and storage unit tests.
 2. Add synthetic DNR, frame, and permission integration tests where supported.
 3. Add lint, validation, permission audit, build, package, and release workflows.
-4. Verify `dist/YT-AdShield-v1.0.0.zip` contains `manifest.json` at the root.
+4. Verify `dist/YT-AdShield-v<manifest-version>.zip` contains `manifest.json` at the root.
 
 ## Phase 10: Acceptance
 

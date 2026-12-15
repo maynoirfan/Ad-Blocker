@@ -1,10 +1,11 @@
 import {
+  DYNAMIC_RULE_START_ID, DYNAMIC_RULE_MAX_ID,
   CUSTOM_RULE_MAX_ID,
   CUSTOM_RULE_START_ID,
-  PROTECTED_DOMAINS
+  PROTECTED_DOMAINS, EXCLUSION_RULE_START_ID, EXCLUSION_RULE_MAX_ID, MAX_DYNAMIC_RULES, MAX_USER_DOMAINS, YOUTUBE_TOP_DOMAINS, YOUTUBE_INITIATORS
 } from "../shared/constants.js";
 import { compileFilterText } from "../shared/filter-import.js";
-import { domainToBlockRule, deduplicateRules, enforceRuleQuota, resolveRuleIdCollisions, validateRuleScope } from "../shared/rule-engine.js";
+import { domainToBlockRule, ruleIdForDomain, deduplicateRules, enforceRuleQuota, resolveRuleIdCollisions, validateRuleScope } from "../shared/rule-engine.js";
 import { normalizeDomain } from "../shared/domain.js";
 import { getSettings } from "../shared/settings.js";
 
@@ -47,7 +48,7 @@ export async function downloadSource(source, timeoutMs = 15000) {
 
 export function buildCustomRules(settings) {
   const rules = [];
-  for (const rawDomain of settings.customDomains || []) {
+  for (const rawDomain of (settings.customDomains || []).slice(0, MAX_USER_DOMAINS)) {
     const domain = normalizeDomain(rawDomain);
     if (!domain) continue;
     const rule = domainToBlockRule(
@@ -81,73 +82,93 @@ export function applyDomainExclusions(rules, exclusions) {
   });
 }
 
-export async function applyFilterRules(settings) {
-  if (!chrome.declarativeNetRequest) throw new Error("DeclarativeNetRequest unavailable");
-  const existing = await chrome.storage.local.get(["lastKnownGoodRules"]);
-  let dynamicRules = [];
-  if (settings.networkFilteringEnabled && settings.protectionEnabled && !settings.recoveryMode) {
-    dynamicRules = existing.lastKnownGoodRules || [];
-    dynamicRules = dynamicRules.concat(buildCustomRules(settings));
-    dynamicRules = applyDomainExclusions(dynamicRules, settings.domainExclusions);
+export function buildExclusionRules(settings) {
+  const domains = [...new Set((settings.domainExclusions || []).slice(0, MAX_USER_DOMAINS)
+    .map(normalizeDomain).filter(Boolean))];
+  const rules = domains.map((domain) => ({
+    id: ruleIdForDomain(domain, EXCLUSION_RULE_START_ID, EXCLUSION_RULE_MAX_ID),
+    priority: 100,
+    action: { type: "allow" },
+    condition: {
+      urlFilter: `||${domain}/`,
+      resourceTypes: ["sub_frame", "script", "image", "xmlhttprequest", "media", "ping"],
+      topDomains: [...YOUTUBE_TOP_DOMAINS],
+      initiatorDomains: [...YOUTUBE_INITIATORS]
+    }
+  }));
+  return resolveRuleIdCollisions(rules, EXCLUSION_RULE_START_ID, EXCLUSION_RULE_MAX_ID);
+}
+
+export function selectActiveRules(settings, downloaded = []) {
+  if (!settings.networkFilteringEnabled || !settings.protectionEnabled || settings.recoveryMode) return [];
+  // User settings must take precedence over a full downloaded list.
+  const custom = applyDomainExclusions(buildCustomRules(settings), settings.domainExclusions);
+  const exclusions = buildExclusionRules(settings);
+  for (const rule of downloaded) {
+    if (rule.action?.type !== "block" || !validateRuleScope(rule, PROTECTED_DOMAINS) ||
+        rule.id < DYNAMIC_RULE_START_ID || rule.id > DYNAMIC_RULE_MAX_ID) throw new Error("Invalid downloaded rule");
   }
-  dynamicRules = deduplicateRules(dynamicRules);
-  for (const rule of dynamicRules) {
+  const imported = applyDomainExclusions(downloaded, settings.domainExclusions);
+  const active = deduplicateRules([...exclusions, ...custom, ...imported]).slice(0, MAX_DYNAMIC_RULES);
+  for (const rule of active) {
     if (!validateRuleScope(rule, PROTECTED_DOMAINS)) throw new Error("Out-of-scope dynamic rule");
   }
-  dynamicRules = enforceRuleQuota(dynamicRules.slice(0, 5000), 5000);
-  const enabled = settings.protectionEnabled &&
-    settings.networkFilteringEnabled &&
-    !settings.recoveryMode;
-  const existingDynamic = await chrome.declarativeNetRequest.getDynamicRules();
+  return enforceRuleQuota(active, MAX_DYNAMIC_RULES);
+}
+
+export async function applyFilterRules(settings, candidateRules = undefined) {
+  const api = chrome.declarativeNetRequest;
+  if (!api) throw new Error("DeclarativeNetRequest unavailable");
+  const existing = await chrome.storage.local.get(["lastKnownGoodRules"]);
+  const dynamicRules = selectActiveRules(settings, candidateRules ?? existing.lastKnownGoodRules ?? []);
+  const enabled = settings.protectionEnabled && settings.networkFilteringEnabled && !settings.recoveryMode;
+  const previousDynamic = await api.getDynamicRules();
+  const wasStaticEnabled = (await api.getEnabledRulesets()).includes("yt_adshield_static");
+  const setStatic = async (value) => api.updateEnabledRulesets({
+    disableRulesetIds: value ? [] : ["yt_adshield_static"],
+    enableRulesetIds: value ? ["yt_adshield_static"] : []
+  });
   try {
-    await chrome.declarativeNetRequest.updateEnabledRulesets({
-      disableRulesetIds: ["yt_adshield_static"],
-      enableRulesetIds: []
-    });
-    await chrome.declarativeNetRequest.updateDynamicRules({
-      removeRuleIds: existingDynamic.map((rule) => rule.id),
-      addRules: dynamicRules
-    });
-    if (enabled) {
-      await chrome.declarativeNetRequest.updateEnabledRulesets({
-        disableRulesetIds: [],
-        enableRulesetIds: ["yt_adshield_static"]
-      });
-    }
+    await api.updateDynamicRules({ removeRuleIds: previousDynamic.map((rule) => rule.id), addRules: dynamicRules });
+    if (enabled !== wasStaticEnabled) await setStatic(enabled);
+    await chrome.storage.local.set({ activeDynamicRuleCount: dynamicRules.length });
   } catch (error) {
-    await chrome.declarativeNetRequest.updateDynamicRules({
-      removeRuleIds: (await chrome.declarativeNetRequest.getDynamicRules()).map((rule) => rule.id),
-      addRules: existingDynamic
-    }).catch(() => {});
+    const rollback = await Promise.allSettled([
+      (async () => {
+        const current = await api.getDynamicRules();
+        await api.updateDynamicRules({ removeRuleIds: current.map((rule) => rule.id), addRules: previousDynamic });
+      })(),
+      setStatic(wasStaticEnabled)
+    ]);
+    if (rollback.some((result) => result.status === "rejected")) {
+      throw new Error(`Rule update failed; rollback incomplete: ${error instanceof Error ? error.message : error}`);
+    }
     throw error;
   }
-  await chrome.storage.local.set({ activeDynamicRuleCount: dynamicRules.length });
   return dynamicRules.length;
 }
 
 export async function installValidatedRules(text, sourceType, storage = chrome.storage.local, sourceName = "manual import") {
   const settings = await getSettings(storage);
   const rules = compileFilterText(text, PROTECTED_DOMAINS, sourceType, 5000);
-  const previous = await storage.get(["lastKnownGoodRules", "lastKnownGoodHash"]);
-  await storage.set({ lastKnownGoodRules: rules });
+  const hash = await sha256Text(text);
+  const previous = await storage.get(["lastKnownGoodRules", "lastKnownGoodHash",
+    "lastSuccessfulUpdate", "lastUpdateAttempt", "lastUpdateError", "lastUpdateSource"]);
+  // Never replace the persisted working filter until the browser accepts the candidate.
+  await applyFilterRules(settings, rules);
   try {
-    await applyFilterRules(settings);
-  } catch (error) {
     await storage.set({
-      lastKnownGoodRules: previous.lastKnownGoodRules || [],
-      lastKnownGoodHash: previous.lastKnownGoodHash || ""
+      lastKnownGoodRules: rules,
+      lastKnownGoodHash: hash,
+      lastSuccessfulUpdate: Date.now(),
+      lastUpdateAttempt: Date.now(),
+      lastUpdateError: "",
+      lastUpdateSource: sourceName
     });
-    await applyFilterRules(settings).catch(() => {});
+  } catch (error) {
+    await applyFilterRules(settings, previous.lastKnownGoodRules || []);
     throw error;
   }
-  await storage.set({
-    lastKnownGoodRules: rules,
-    lastKnownGoodHash: await sha256Text(text),
-    lastSuccessfulUpdate: Date.now(),
-    lastUpdateAttempt: Date.now(),
-    lastUpdateError: "",
-    lastUpdateSource: sourceName
-  });
   return rules.length;
 }
 
