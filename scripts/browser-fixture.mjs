@@ -23,7 +23,7 @@ try {
     if (pathname === "/youtubei/v1/get_watch") {
       return route.fulfill({ json: [{ playerResponse }, { playerResponse }, { unrelated: { adSlots: [4] } }] });
     }
-    if (pathname === "/youtubei/v1/resolve_url") {
+    if (pathname === "/youtubei/v1/navigation/resolve_url") {
       return route.fulfill({ json: { endpoint: { watchEndpoint: { unserializedPrefetchData: { playerResponse } } } } });
     }
     if (pathname === "/playlist" || (pathname === "/watch" && !route.request().isNavigationRequest())) {
@@ -72,7 +72,7 @@ try {
   });
   const readNavigation = tab => tab.evaluate(async () => {
     const watch = await (await fetch("/youtubei/v1/get_watch?fixture=1")).json();
-    const prefetched = await (await fetch("/youtubei/v1/resolve_url")).json();
+    const prefetched = await (await fetch("/youtubei/v1/navigation/resolve_url?fixture=1")).json();
     const playlist = await (await fetch("/playlist?list=fixture")).text();
     const xhr = await new Promise((resolve, reject) => {
       const request = new XMLHttpRequest();
@@ -83,6 +83,7 @@ try {
     });
     return {
       countdown: watch[0].playerResponse.adSlots?.[0]?.countdown ?? 0,
+      prefetchCountdown: prefetched.endpoint.watchEndpoint.unserializedPrefetchData.playerResponse.adSlots?.[0]?.countdown ?? 0,
       watch, playlist, xhr,
       prefetched: prefetched.endpoint.watchEndpoint.unserializedPrefetchData.playerResponse
     };
@@ -95,6 +96,7 @@ try {
     for (const key of ["json", "text", "xhr", "initial"]) assert.deepEqual(data[key], expected);
     assert.deepEqual(data.unrelated.playerAds, [1]);
     const navigation = await readNavigation(tab);
+    assert.equal(navigation.prefetchCountdown, 0);
     assert.equal(navigation.countdown, 0);
     assert.deepEqual(navigation.watch, [
       { playerResponse: expected }, { playerResponse: expected }, { unrelated: { adSlots: [4] } }
@@ -107,6 +109,7 @@ try {
   assert.equal((await send("saveSettings", { videoSkippingEnabled: false })).ok, true);
   await waitFor(page, () => document.documentElement.dataset.ytAdShieldPlayerFilter === "false");
   assert.equal((await readNavigation(page)).countdown, 10);
+  assert.equal((await readNavigation(page)).prefetchCountdown, 10);
   assert.equal((await send("saveSettings", { videoSkippingEnabled: true })).ok, true);
   await waitFor(page, () => document.documentElement.dataset.ytAdShieldPlayerFilter === "true");
   assert.equal((await readNavigation(page)).countdown, 0);

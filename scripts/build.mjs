@@ -3,13 +3,29 @@ import path from "node:path";
 import zlib from "node:zlib";
 
 const root = process.cwd();
-const output = path.join(root, "dist", "extension");
+const diagnostics = process.argv.includes("--diagnostics");
+const output = path.join(root, "dist", diagnostics ? "diagnostics" : "extension");
 
 await fs.rm(output, { recursive: true, force: true });
 await fs.mkdir(output, { recursive: true });
 
 for (const relative of ["manifest.json", "rules", "src", "PRIVACY.md", "THIRD_PARTY_LICENSES.md"]) {
   await copy(path.join(root, relative), path.join(output, relative));
+}
+if (diagnostics) {
+  const manifestPath = path.join(output, "manifest.json");
+  const manifest = JSON.parse(await fs.readFile(manifestPath, "utf8"));
+  manifest.name = "YT AdShield Diagnostics";
+  manifest.action.default_title = manifest.name;
+  await fs.writeFile(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
+  const filterPath = path.join(output, "src/content/player-filter.js");
+  const probe = await fs.readFile(path.join(root, "scripts/diagnostics/player-probe.js"), "utf8");
+  const filter = await fs.readFile(filterPath, "utf8");
+  const probeMarker = "const diagnostic = null; // Replaced only in the diagnostic build.";
+  if (!filter.includes(probeMarker)) throw new Error("Diagnostic entry point missing");
+  const instrumented = filter.replace(probeMarker,
+    "const diagnostic = startAdShieldDiagnostics({ playerEndpoint, enabled, adFields });");
+  await fs.writeFile(filterPath, '(() => {\n  "use strict";\n' + probe + "\n" + instrumented + "\n})();\n");
 }
 await fs.mkdir(path.join(output, "icons"), { recursive: true });
 for (const size of [16, 48, 128]) {

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.6
+
+- Add a separate diagnostic build that records player response coverage and coarse ad playback changes in the page's memory.
+- Provide a diagnostic ZIP alongside the regular extension ZIP.
+
+## 1.0.5
+
+- Filter prefetched player ads on YouTube's `/youtubei/v1/navigation/resolve_url` endpoint.
+
 ## 1.0.4
 
 - Load saved settings independently of filter downloads and clean up player data received during startup.

@@ -6,9 +6,14 @@
   if (origin !== "https://www.youtube.com" && origin !== "https://m.youtube.com") return;
 
   const adFields = ["playerAds", "adPlacements", "adSlots"];
-  const endpoints = new Set([
-    "/youtubei/v1/player", "/youtubei/v1/get_watch", "/youtubei/v1/next",
-    "/youtubei/v1/resolve_url", "/watch", "/playlist"
+  const endpoints = new Map([
+    ["/youtubei/v1/player", "player"],
+    ["/youtubei/v1/get_watch", "watch API"],
+    ["/youtubei/v1/next", "next"],
+    ["/youtubei/v1/navigation/resolve_url", "navigation"],
+    ["/youtubei/v1/resolve_url", "navigation"],
+    ["/watch", "watch"],
+    ["/playlist", "playlist"]
   ]);
   const parse = JSON.parse;
   const stringify = JSON.stringify;
@@ -20,11 +25,13 @@
       document.documentElement?.getAttribute(setting) === "true";
   }
 
-  function isPlayerEndpoint(url) {
-    if (!url || !url.startsWith(origin + "/")) return false;
+  function playerEndpoint(url) {
+    if (!url || !url.startsWith(origin + "/")) return undefined;
     const target = new URL(url);
-    return target.origin === origin && endpoints.has(target.pathname);
+    return target.origin === origin ? endpoints.get(target.pathname) : undefined;
   }
+
+  const diagnostic = null; // Replaced only in the diagnostic build.
 
   function removeAds(player) {
     if (!player || typeof player !== "object") return false;
@@ -51,6 +58,19 @@
     return changed;
   }
 
+  function filterObject(payload, path, reader, filter) {
+    const shouldPrune = enabled();
+    const changed = shouldPrune && filter(payload);
+    diagnostic?.record(path, reader, shouldPrune, changed);
+  }
+
+  function filterResponseText(text, path, reader) {
+    const shouldPrune = enabled();
+    const result = shouldPrune ? filterText(text) : text;
+    diagnostic?.record(path, reader, shouldPrune, result !== text);
+    return result;
+  }
+
   function filterText(text) {
     if (!adFields.some(field => text.includes(field))) return text;
     try {
@@ -71,11 +91,11 @@
       configurable: true,
       enumerable: true,
       get() {
-        if (enabled()) removeAds(playerResponse);
+        if (playerResponse) filterObject(playerResponse, "initial object", "property read", removeAds);
         return playerResponse;
       },
       set(value) {
-        if (enabled()) removeAds(value);
+        if (value) filterObject(value, "initial object", "assignment", removeAds);
         playerResponse = value;
       }
     });
@@ -104,16 +124,18 @@
   const responseText = Response.prototype.text;
   Response.prototype.json = async function json() {
     const result = await responseJson.call(this);
-    if (!isPlayerEndpoint(responseUrl.call(this))) return result;
+    const path = playerEndpoint(responseUrl.call(this));
+    if (!path) return result;
     await settingsReady;
-    if (enabled()) filterResponse(result);
+    filterObject(result, path, "JSON", filterResponse);
     return result;
   };
   Response.prototype.text = async function text() {
     const result = await responseText.call(this);
-    if (!isPlayerEndpoint(responseUrl.call(this))) return result;
+    const path = playerEndpoint(responseUrl.call(this));
+    if (!path) return result;
     await settingsReady;
-    return enabled() ? filterText(result) : result;
+    return filterResponseText(result, path, "text");
   };
 
   const xhr = XMLHttpRequest.prototype;
@@ -124,9 +146,12 @@
       ...descriptor,
       get() {
         const result = descriptor.get.call(this);
-        if (this.readyState !== 4 || !enabled() || !isPlayerEndpoint(xhrUrl.call(this))) return result;
-        if (typeof result === "string") return filterText(result);
-        if (this.responseType === "json") filterResponse(result);
+        if (this.readyState !== 4) return result;
+        const path = playerEndpoint(xhrUrl.call(this));
+        if (!path) return result;
+        if (typeof result === "string") return filterResponseText(result, path, "XHR text");
+        if (this.responseType === "json") filterObject(result, path, "XHR JSON", filterResponse);
+        if (this.responseType === "arraybuffer" && result) diagnostic?.record(path, "XHR bytes", false, false);
         return result;
       }
     });

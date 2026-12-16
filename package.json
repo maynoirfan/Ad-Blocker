@@ -1,6 +1,6 @@
 {
   "name": "yt-adshield",
-  "version": "1.0.4",
+  "version": "1.0.6",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,9 +9,12 @@
     "validate": "node scripts/validate.mjs",
     "audit:permissions": "node scripts/audit-permissions.mjs",
     "build": "node scripts/build.mjs",
+    "build:diagnostics": "node scripts/build.mjs --diagnostics",
     "package": "npm run build && node scripts/package.mjs",
+    "package:diagnostics": "npm run build:diagnostics && node scripts/package.mjs --diagnostics",
     "test:browser:fixture": "npm run build && node scripts/browser-fixture.mjs",
-    "test:browser": "npm run build && node scripts/browser-integration.mjs"
+    "test:browser": "npm run build && node scripts/browser-integration.mjs",
+    "test:browser:diagnostics": "npm run build:diagnostics && node scripts/browser-diagnostics.mjs"
   },
   "devDependencies": {
     "playwright": "^1.66.0"

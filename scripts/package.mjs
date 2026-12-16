@@ -3,10 +3,12 @@ import path from "node:path";
 import zlib from "node:zlib";
 
 const root = process.cwd();
-const source = path.join(root, "dist", "extension");
+const diagnostics = process.argv.includes("--diagnostics");
+const source = path.join(root, "dist", diagnostics ? "diagnostics" : "extension");
 const { version } = JSON.parse(await fs.promises.readFile(path.join(source, "manifest.json"), "utf8"));
 if (!/^\d+(?:\.\d+){1,3}$/.test(version)) throw new Error("Invalid manifest version");
-const archivePath = path.join(root, "dist", `YT-AdShield-v${version}.zip`);
+const archiveName = diagnostics ? "YT-AdShield-Diagnostics" : "YT-AdShield";
+const archivePath = path.join(root, "dist", `${archiveName}-v${version}.zip`);
 
 await fs.promises.mkdir(path.dirname(archivePath), { recursive: true });
 await fs.promises.rm(archivePath, { force: true });

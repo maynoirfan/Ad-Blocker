@@ -51,7 +51,7 @@ If you already loaded `dist/extension` in Chrome and pull new changes:
 
 ### Option 2: Package zip archive
 
-To generate a distributable zip (`dist/YT-AdShield-v1.0.4.zip`):
+To generate a distributable ZIP (`dist/YT-AdShield-v1.0.6.zip`):
 
 ```powershell
 npm run package
@@ -89,6 +89,16 @@ npm run test:browser
 YT AdShield only runs on `https://www.youtube.com/*` and `https://m.youtube.com/*` (excluding `/embed/*` frames). It does not run on unrelated websites and does not request `host_permissions`, `tabs`, `activeTab`, `history`, `cookies`, `webNavigation`, `webRequest`, or `declarativeNetRequestFeedback`.
 
 See [PRIVACY.md](PRIVACY.md) and [SECURITY_AUDIT.md](SECURITY_AUDIT.md) for details.
+
+## Temporary ad diagnostics
+
+To investigate ads that still play, run `npm run build:diagnostics` and load `dist/diagnostics` as an unpacked extension in the affected Chrome profile. Disable the regular YT AdShield extension while testing to avoid running both copies. The diagnostic build has its own extension settings. Refresh YouTube after loading it and verify that the protection settings match the ones you want to test.
+
+You can also extract `dist/YT-AdShield-Diagnostics-v1.0.6.zip` and load the extracted folder. Run `npm run package:diagnostics` to recreate that ZIP.
+
+When an ad appears, open **YT AdShield diagnostics** in the corner of the YouTube page and click **Refresh report**. Reports contain only reader labels, counts and yes/no playback changes. **Stop and clear** ends collection for that document. Closing or leaving the page clears its report. Unload the diagnostic build when finished and re-enable your regular copy.
+
+See [the diagnostic testing notes](docs/TESTING.md#interpreting-ad-diagnostics) for what the results can establish.
 
 ## Limitations
 

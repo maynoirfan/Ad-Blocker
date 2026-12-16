@@ -18,6 +18,8 @@ YT AdShield does not collect or transmit:
 
 Settings, timestamps, filter rules, and aggregate skip/hidden counters are stored locally using Chrome Storage. They are not transmitted to a server.
 
+The separately loaded diagnostic build keeps only coarse reports in the current YouTube document's memory. It records reader counts and yes/no ad and media changes. To detect a transition it compares a single temporary media sample locally. Reports contain no URLs, video IDs, response bodies, account state or exact playback times. It does not send reports to the extension worker or any server. Closing the page, selecting **Stop and clear**, or reaching the 15-minute timeout clears the report.
+
 Video ad skipping edits known ad fields in YouTube player data in memory. Its page script has no Chrome extension API bridge and makes no requests. The isolated content script reads settings from local extension storage and uses page attributes to indicate which protections are active. Navigation checks use the page path without saving a page URL. The extension does not read cookies, session IDs, request headers, or request bodies.
 
 ## Permissions
